@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { ingestHook, liveEvents } from "@/lib/live/store";
 import type { HookPayload } from "@/lib/live/hooks";
 
-/** Receives Claude Code hook payloads (see scripts/hook.mjs). */
+/** Receives Claude Code hook payloads (see plugin/scripts/hook.mjs). */
 export async function POST(req: NextRequest) {
   let payload: HookPayload;
   try {

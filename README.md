@@ -172,9 +172,9 @@ is not available.
 500 MB files, one with a 600 MB line) to `.demo/stress` to try this out.
 
 Without the plugin you can register the hook yourself: add
-`node /path/to/javamark-agent-dashboard/scripts/hook.mjs` as a `command` hook for
+`node /path/to/javamark-agent-dashboard/plugin/scripts/hook.mjs` as a `command` hook for
 `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`,
-`Notification`, `SubagentStop` and `Stop` (see [`hooks/hooks.json`](hooks/hooks.json)).
+`Notification`, `SubagentStop` and `Stop` (see [`plugin/hooks/hooks.json`](plugin/hooks/hooks.json)).
 
 ## Privacy
 
@@ -184,6 +184,9 @@ Without the plugin you can register the hook yourself: add
 - Hook events and the session summaries shown in the sidebar (title, counts, changed
   file names) are stored in `~/.javamark-agent-dashboard/events.db`. Delete the folder
   to wipe them.
+- The plugin only sends hook events to the dashboard on your machine: the hook script
+  accepts `127.0.0.1`, `localhost` or `::1` as the target host and ignores anything else.
+  The plugin lives in [`plugin/`](plugin/) with its own [README](plugin/README.md).
 
 ## How it works
 

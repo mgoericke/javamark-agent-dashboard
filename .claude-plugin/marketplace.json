@@ -3,11 +3,15 @@
   "owner": {
     "name": "mgoericke"
   },
+  "metadata": {
+    "description": "The javamark agent dashboard plugin: live Claude Code hook events for a local dashboard."
+  },
   "plugins": [
     {
       "name": "javamark-agent-dashboard",
-      "source": "./",
-      "description": "Streams Claude Code hook events to the local javamark agent dashboard (http://127.0.0.1:3737)."
+      "source": "./plugin",
+      "description": "Agent Live for the javamark agent dashboard: forwards Claude Code hook events to the dashboard on your own machine (127.0.0.1:3737), so running sessions update the moment a tool call starts.",
+      "version": "0.4.1"
     }
   ]
 }
