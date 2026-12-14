@@ -109,6 +109,8 @@ drag the divider (or focus it and use ←/→, double-click to reset) to share t
 space, and drag the Agent Inspector's left edge to make it wider. Both widths are
 remembered per browser.
 
+![Agent Flow and Agent Timeline side by side on a 2560 px screen](docs/screenshots/07-wide-layout.png)
+
 The sessions sidebar lists every session with project, date, tokens, tool calls,
 duration, failed calls and a LIVE badge; `J` / `K` switch sessions.
 

@@ -235,4 +235,27 @@ session({ id: "c5d2a8e7-3b1f-4a9c-8e6d-1f0b9a7c3e84", cwd: "/home/dev/mobile-app
   .say("Login posts credentials to /auth/token, stores the refresh token in the keychain and keeps the access token in memory. The API client retries once on 401 after refreshing.")
   .save();
 
+// 3) Older sessions, so projects have more than one session (project filter).
+session({ id: "e1a7c3f2-5b8d-4e19-a2c6-7d0f4b9e3a15", cwd: "/home/dev/todo-api", title: "Add pagination to GET /todos", start: "2026-12-07T10:30:00Z", branch: "feat/pagination" })
+  .prompt("GET /todos returns everything. Add limit/offset pagination with a sane default.")
+  .read("src/routes/todos.ts")
+  .edit("src/routes/todos.ts", 8, ["  res.json(await db.todos.all());"], ["  const limit = Math.min(Number(req.query.limit) || 50, 200);", "  const offset = Number(req.query.offset) || 0;", "  res.json(await db.todos.page(limit, offset));"])
+  .bash("npm test", "Tests: 11 passed, 11 total", { secs: 6 })
+  .say("GET /todos now pages with limit (default 50, max 200) and offset.")
+  .save();
+
+session({ id: "f6b2d8a4-9c1e-4f73-b5a0-2e8c6d4f1b97", cwd: "/home/dev/todo-api", title: "Why is the Docker image so big?", start: "2026-12-05T14:10:00Z" })
+  .prompt("Our Docker image is 1.2 GB. Why, and how do we shrink it?")
+  .read("Dockerfile")
+  .bash("docker history todo-api:latest --format '{{.Size}} {{.CreatedBy}}' | head -5", "780MB RUN npm install\n310MB FROM node:22", { secs: 3 })
+  .say("Dev dependencies and the full Node image make up most of it. A multi-stage build on node:22-slim with `npm ci --omit=dev` should land around 180 MB.")
+  .save();
+
+session({ id: "a3c9e5b1-7d2f-4a86-9e4b-5f1a8c2d6e30", cwd: "/home/dev/blog-engine", title: "Add an RSS feed", start: "2026-12-06T09:05:00Z", branch: "feat/rss" })
+  .prompt("Add an RSS feed at /feed.xml with the latest 20 posts.")
+  .write("src/routes/feed.ts", "export async function feed(req, res) {\n  const posts = await latestPosts(20);\n  res.type(\"application/rss+xml\").send(renderRss(posts));\n}\n")
+  .bash("npm test -- feed", "✓ serves a valid RSS 2.0 feed", { secs: 4 })
+  .say("The feed is live at /feed.xml with the 20 newest posts.")
+  .save();
+
 console.log(`Demo transcripts written to ${out}`);
