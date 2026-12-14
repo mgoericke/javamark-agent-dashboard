@@ -6,6 +6,7 @@ import { liveActivity, liveEvents, summaryIndex } from "../live/store";
 import { mergeLiveEvents } from "../merge";
 import type { ParsedSession, SessionActivity, SessionSummary } from "../schema";
 import { readLines } from "./lines";
+import { getOpenCodeSession, isOpenCodeSessionId, listOpenCodeSessions, openCodeFingerprints } from "../opencode/store";
 import {
   assembleSession,
   sortEvents,
@@ -273,10 +274,12 @@ export async function transcriptFile(sessionId: string): Promise<string | undefi
   return (await listTranscriptFiles()).find((f) => f.sessionId === sessionId)?.file;
 }
 
-/** mtime:size per session, used by the live watcher to detect transcript changes. */
+/** mtime:size per session (OpenCode: its rows), used by the live watcher to detect changes. */
 export async function transcriptFingerprints(): Promise<Map<string, string>> {
   const files = await listTranscriptFiles();
-  return new Map(files.map((t) => [t.sessionId, `${t.mtimeMs}:${t.size}`]));
+  const out = new Map(files.map((t) => [t.sessionId, `${t.mtimeMs}:${t.size}`]));
+  for (const [id, fp] of await openCodeFingerprints()) out.set(id, fp);
+  return out;
 }
 
 function activity(lastMs: number[], now = Date.now()): SessionActivity {
@@ -299,6 +302,9 @@ export async function listSessions(): Promise<SessionListItem[]> {
       transcriptPath: t.file,
     }));
   // Sessions only known from hooks so far (transcript not found).
+  for (const oc of await listOpenCodeSessions()) {
+    items.push({ ...oc.summary, ...activity([oc.lastMs]), transcriptPath: oc.where });
+  }
   const known = new Set(files.map((t) => t.sessionId));
   for (const [id, last] of live) {
     if (known.has(id)) continue;
@@ -312,6 +318,10 @@ export async function listSessions(): Promise<SessionListItem[]> {
 
 export async function getSession(id: string): Promise<(ParsedSession & SessionActivity) | undefined> {
   if (!isValidSessionId(id)) return undefined;
+  if (isOpenCodeSessionId(id)) {
+    const oc = await getOpenCodeSession(id);
+    if (oc) return { ...oc.session, ...activity([oc.lastMs]) };
+  }
   const t = (await listTranscriptFiles()).find((f) => f.sessionId === id);
   const live = liveEvents(id).map((r) => r.event);
   const lastLive = Date.parse(liveActivity().get(id) ?? "");

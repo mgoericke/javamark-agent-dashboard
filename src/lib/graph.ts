@@ -46,7 +46,8 @@ export interface FlowGraph {
 
 const COL = { prompt: 0, agent: 300, tool: 600, subTool: 900, file: 1200 };
 const ROW = 74;
-const SUBAGENT_TOOLS = new Set(["Task", "Agent"]);
+/** Claude Code: Task/Agent; OpenCode: task (1.x) / subagent (2.x). */
+const SUBAGENT_TOOLS = new Set(["Task", "Agent", "task", "subagent"]);
 
 function shortPath(p: string, cwd?: string): string {
   const rel = cwd && p.startsWith(cwd + "/") ? p.slice(cwd.length + 1) : p;

@@ -5,7 +5,7 @@ import { buildInfo } from "@/lib/build-info";
 import { getSession } from "@/lib/claude/store";
 import { defaultProject, sessionsFor } from "@/lib/claude/project-filter";
 import { ProjectPicker } from "@/components/ProjectPicker";
-import { formatDate, projectName } from "@/lib/format";
+import { agentLabel, formatDate, projectName } from "@/lib/format";
 import { SessionList } from "@/components/SessionList";
 import { SessionOverview } from "@/components/SessionOverview";
 import { Timeline } from "@/components/Timeline";
@@ -34,6 +34,7 @@ async function Sidebar({ searchParams }: { searchParams: SearchParams }) {
   const selected = sessions.find((x) => x.id === selectedId);
   if (selected && !visible.includes(selected)) visible.push(selected);
   const rest = sessions.length - shown;
+  const agents = [...new Set(all.map((x) => agentLabel(x.source)))].sort();
   const more = new URLSearchParams({
     ...(filter ? { project: filter } : {}),
     ...(selectedId ? { s: selectedId } : {}),
@@ -50,10 +51,10 @@ async function Sidebar({ searchParams }: { searchParams: SearchParams }) {
         serverDefault={Boolean(defaultProject())}
       />
       <p className="px-4 pt-2 text-xs text-zinc-400">
-        {filter ? `${sessions.length} of ${all.length}` : sessions.length} Claude Code sessions ·{" "}
+        {filter ? `${sessions.length} of ${all.length}` : sessions.length} {agents.length === 1 ? `${agents[0]} ` : ""}sessions ·{" "}
         <kbd className="font-mono">J</kbd>/<kbd className="font-mono">K</kbd> to switch
       </p>
-      <SessionList sessions={visible} selectedId={selectedId} project={filter} />
+      <SessionList sessions={visible} selectedId={selectedId} project={filter} showAgent={agents.length > 1} />
       {rest > 0 && (
         <Link
           href={`/?${more}`}
@@ -76,7 +77,7 @@ async function Detail({ searchParams }: { searchParams: SearchParams }) {
       <div className="grid h-full place-items-center p-8 text-center text-zinc-400">
         <div className="max-w-md space-y-2">
           <p className="text-lg font-semibold text-zinc-100">No session selected</p>
-          <p>Pick a session on the left. New Claude Code sessions appear there as soon as the agent writes its transcript.</p>
+          <p>Pick a session on the left. New Claude Code and OpenCode sessions appear there as soon as the agent writes them.</p>
         </div>
       </div>
     );
@@ -92,9 +93,9 @@ async function Detail({ searchParams }: { searchParams: SearchParams }) {
           {s.gitBranch && <span className="font-mono">⎇ {s.gitBranch}</span>}
           <span>{formatDate(s.startedAt)}</span>
           {s.models.length > 0 && <span>· {s.models.join(", ")}</span>}
-          {s.agentVersion && <span>· Claude Code {s.agentVersion}</span>}
+          {s.agentVersion ? <span>· {agentLabel(s.source)} {s.agentVersion}</span> : <span>· {agentLabel(s.source)}</span>}
           <span className="font-mono text-zinc-500" title={`Session ${s.id}`}>
-            · {s.id.slice(0, 8)}
+            · {s.id.slice(0, s.source === "opencode" ? 14 : 8)}
           </span>
         </div>
         <h2 className="mt-2 text-2xl font-semibold tracking-tight text-zinc-50">{s.title}</h2>

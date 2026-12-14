@@ -17,6 +17,7 @@
 import {
   addUsage,
   emptyUsage,
+  type AgentSource,
   type FileChangeEvent,
   type FileOperation,
   type ParsedSession,
@@ -100,6 +101,8 @@ export interface TranscriptMeta {
   cwd?: string;
   gitBranch?: string;
   agentVersion?: string;
+  /** Agent that wrote the session (default: Claude Code). */
+  source?: AgentSource;
 }
 
 export interface ParsedTranscript {
@@ -576,7 +579,7 @@ export function summarize(id: string, events: SessionEvent[], meta: TranscriptMe
 
   return {
     id,
-    source: SOURCE,
+    source: meta.source ?? SOURCE,
     title,
     cwd: meta.cwd,
     gitBranch: meta.gitBranch,

@@ -3,16 +3,19 @@ import { LiveBadge } from "./LiveUpdates";
 import { LinkPending } from "./LinkPending";
 import type { SessionListItem } from "@/lib/claude/store";
 import { sessionHref } from "@/lib/projects";
-import { formatDate, formatDuration, formatTokens, projectName, toolErrorCount, totalTokens } from "@/lib/format";
+import { agentLabel, formatDate, formatDuration, formatTokens, projectName, toolErrorCount, totalTokens } from "@/lib/format";
 
 export function SessionList({
   sessions,
   selectedId,
   project,
+  showAgent = false,
 }: {
   sessions: SessionListItem[];
   selectedId?: string;
   project?: string;
+  /** Label each session with its agent (when more than one agent shows up). */
+  showAgent?: boolean;
 }) {
   return (
     <nav className="flex flex-col gap-1 p-2" aria-label="Sessions">
@@ -41,6 +44,15 @@ export function SessionList({
               <span className="truncate rounded bg-zinc-800/80 px-1.5 py-0.5 font-mono text-[11px] text-zinc-300">
                 {projectName(s.cwd)}
               </span>
+              {showAgent && (
+                <span
+                  className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                    s.source === "opencode" ? "bg-teal-500/15 text-teal-300" : "bg-orange-500/15 text-orange-300"
+                  }`}
+                >
+                  {agentLabel(s.source)}
+                </span>
+              )}
               <span className="shrink-0">{formatDate(s.startedAt)}</span>
             </div>
             <div className="mt-1.5 flex gap-3 font-mono text-[11px] text-zinc-400">
@@ -72,10 +84,11 @@ export function SessionList({
         <div className="space-y-2 p-4 text-sm text-zinc-400">
           <p className="font-medium text-zinc-200">No sessions yet.</p>
           <p>
-            Run Claude Code in any project. Its transcripts in <code className="font-mono text-xs">~/.claude/projects</code>{" "}
-            show up here automatically.
+            Run Claude Code or OpenCode in any project. Sessions from{" "}
+            <code className="font-mono text-xs">~/.claude/projects</code> and{" "}
+            <code className="font-mono text-xs">~/.local/share/opencode</code> show up here automatically.
           </p>
-          <p>Install the plugin to stream tool calls live while the agent works.</p>
+          <p>For Claude Code, install the plugin to stream tool calls live while the agent works.</p>
         </div>
       )}
     </nav>

@@ -1,4 +1,7 @@
-import type { TokenUsage } from "./schema";
+import type { AgentSource, TokenUsage } from "./schema";
+
+/** Display name of the agent that wrote a session. */
+export const agentLabel = (source: AgentSource) => (source === "opencode" ? "OpenCode" : "Claude Code");
 
 export function formatTokens(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n >= 10_000_000 ? 0 : 1)}M`;

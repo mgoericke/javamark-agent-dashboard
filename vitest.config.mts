@@ -6,6 +6,7 @@ export default defineConfig({
   test: {
     include: ["tests/**/*.test.ts"],
     environment: "node",
-    env: { AGENT_DASHBOARD_DB: ":memory:" },
+    // OPENCODE_DATA_DIR: keep the developer's own OpenCode sessions out of the tests.
+    env: { AGENT_DASHBOARD_DB: ":memory:", OPENCODE_DATA_DIR: path.join(import.meta.dirname, ".no-opencode") },
   },
 });

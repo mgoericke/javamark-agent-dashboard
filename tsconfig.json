@@ -38,7 +38,9 @@
     ".demo/next/types/**/*.ts",
     ".demo/next/dev/types/**/*.ts",
     ".demo/next-stress/types/**/*.ts",
-    ".demo/next-stress/dev/types/**/*.ts"
+    ".demo/next-stress/dev/types/**/*.ts",
+    ".demo/nb/types/**/*.ts",
+    ".demo/nb/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

@@ -11,6 +11,8 @@ import { limits } from "../limits";
 import { readLines } from "./lines";
 import { stripSystemReminders, toolResultText } from "./parser";
 import { isValidSessionId, transcriptFile } from "./store";
+import { getOpenCodeSession, isOpenCodeSessionId } from "../opencode/store";
+import type { SessionEvent } from "../schema";
 
 export const FULLTEXT_FIELDS = ["output", "input", "text", "prompt"] as const;
 export type FullTextField = (typeof FULLTEXT_FIELDS)[number];
@@ -134,6 +136,11 @@ export async function loadFullText(req: FullTextRequest): Promise<FullTextResult
   const key = `${req.sessionId}|${req.agentId ?? ""}|${req.eventId}|${req.field}`;
   const hit = recent.get(key);
   if (hit !== undefined) return { status: "ok", text: hit };
+  if (isOpenCodeSessionId(req.sessionId)) {
+    const r = await openCodeText(req);
+    if (r.status === "ok") remember(key, r.text);
+    return r;
+  }
   const target = targetFor(req.eventId, req.field);
   const main = await transcriptFile(req.sessionId);
   if (!target || !main) return { status: "not_found" };
@@ -146,6 +153,21 @@ export async function loadFullText(req: FullTextRequest): Promise<FullTextResult
     return r;
   }
   return { status: "not_found" };
+}
+
+/** OpenCode: re-reads the session from its database without text limits. */
+async function openCodeText(req: FullTextRequest): Promise<FullTextResult> {
+  const oc = await getOpenCodeSession(req.sessionId, Infinity);
+  const e = oc?.session.events.find((x) => x.id === req.eventId);
+  const text = e && fieldOf(e, req.field);
+  return text === undefined ? { status: "not_found" } : { status: "ok", text };
+}
+
+function fieldOf(e: SessionEvent, field: FullTextField): string | undefined {
+  if (field === "text") return "text" in e ? e.text : undefined;
+  if (field === "output") return e.kind === "tool_call" ? e.output : undefined;
+  if (field === "input") return e.kind === "tool_call" ? JSON.stringify(e.input, null, 2) : undefined;
+  return e.kind === "subagent" ? e.prompt : undefined;
 }
 
 function remember(key: string, text: string) {

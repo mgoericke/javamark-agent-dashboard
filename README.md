@@ -1,7 +1,7 @@
 # javamark agent dashboard
 
 **Ever wondered what your coding agent is actually doing?** This is a local dashboard
-for [Claude Code](https://code.claude.com) sessions: pick a session, see its tokens,
+for [Claude Code](https://code.claude.com) and [OpenCode](https://opencode.ai) sessions: pick a session, see its tokens,
 tool calls, failures and changed files, and replay the whole run as an animated flow
 graph (Prompt → Agent → Tools / Subagents → Files). Live sessions update while the
 agent works.
@@ -9,7 +9,8 @@ agent works.
 ![Dashboard mid-replay](docs/screenshots/01-hero.png)
 
 Everything stays on your machine: the dashboard reads the transcripts Claude Code
-already writes to `~/.claude/projects` and listens on `127.0.0.1` only.
+already writes to `~/.claude/projects` and OpenCode's session database in
+`~/.local/share/opencode`, and listens on `127.0.0.1` only.
 
 ## Quickstart
 
@@ -25,6 +26,13 @@ It opens <http://127.0.0.1:3737>. Your existing Claude Code sessions show up
 right away: the dashboard reads **every session of every project** in
 `~/.claude/projects` (subagent transcripts included). Point it somewhere else with
 `--projects <dir>` or `CLAUDE_PROJECTS_DIR`.
+
+OpenCode sessions show up next to them, read-only from OpenCode's SQLite database
+(`~/.local/share/opencode/opencode*.db`, OpenCode 1.x and 2.x). Subagent sessions
+appear as branches of the session that started them. Nothing to install: changes
+are picked up every 1.5 s while OpenCode works. Point it somewhere else with
+`--opencode-dir <dir>` or `OPENCODE_DATA_DIR`, or turn it off with `--no-opencode`.
+When both agents show up, each session in the sidebar is labeled with its agent.
 
 **2. Optional: Agent Live via the Claude Code plugin.** Without the plugin the
 dashboard still picks up transcript changes (every 1.5 s). With it, tool calls appear
@@ -100,6 +108,7 @@ If npx ever keeps an old copy, clear its cache and run again:
   replies, tool calls, file changes, failures), with a jump back into the graph.
 - **Agent Live:** the Claude Code plugin streams hook events, so running sessions
   update while the agent works (transcript polling works without it, just slower).
+  OpenCode sessions update from its database every 1.5 s.
 - **Agent Pulse** *(preview, early version)*: particles along the edges and pulsing
   active nodes while a replay runs or in fullscreen; toggle with `W`. A second-screen
   mode is coming next.
@@ -142,6 +151,8 @@ npx github:mgoericke/javamark-agent-dashboard --port 4000 --no-open
 | `CLAUDE_PROJECTS_DIR` | `~/.claude/projects` | Where Claude Code transcripts are read from |
 | `AGENT_DASHBOARD_URL` | `http://127.0.0.1:3737/api/events` | Hook target, if the dashboard runs on another port |
 | `--projects`, `CLAUDE_PROJECTS_DIR` | `~/.claude/projects` | Transcript folder (same as above, as a flag) |
+| `--opencode-dir`, `OPENCODE_DATA_DIR` | `~/.local/share/opencode` (or `$XDG_DATA_HOME/opencode`) | Where OpenCode's `opencode*.db` is read from |
+| `--no-opencode`, `AGENT_DASHBOARD_OPENCODE=0` | | Don't read OpenCode sessions |
 | `--project`, `AGENT_DASHBOARD_PROJECT` | all projects | Default project filter: a path (`.` = current folder) or a folder name; `?project=all` in the URL shows everything again |
 
 ### Limits
@@ -155,7 +166,7 @@ hit a limit shows a note under its title, and shortened texts end with
 
 Shortened texts (tool output and input, prompts, replies, thinking, subagent tasks)
 have a **Load full text** button in the Agent Timeline and the Agent Inspector. It
-reads just that one field from the transcript, 256 KB at a time, without loading the
+reads just that one field from the transcript (or OpenCode's database), 256 KB at a time, without loading the
 session again; **Download** saves the whole field as a file. Tool results whose
 transcript line was skipped as too large offer **Download raw transcript line**
 instead. Live hook events are shortened when they are stored, so their full text
@@ -194,12 +205,17 @@ Without the plugin you can register the hook yourself: add
 Claude Code ──writes──▶ ~/.claude/projects/*/*.jsonl ──parse──┐
      │                                                         ▼
      └─hooks (plugin)─▶ POST /api/events ─▶ SQLite ─▶ merge ─▶ Next.js page ◀─SSE─ /api/stream
+                                                               ▲
+OpenCode ──writes──▶ ~/.local/share/opencode/opencode.db ─read─┘
 ```
 
 - [`src/lib/claude/parser.ts`](src/lib/claude/parser.ts) turns Claude Code transcripts
   into a small event schema ([`src/lib/schema.ts`](src/lib/schema.ts)): prompts,
   replies, thinking, tool calls, file changes with diffs, subagents, token usage.
   Format quirks are documented at the top of the file.
+- [`src/lib/opencode/parser.ts`](src/lib/opencode/parser.ts) does the same for
+  OpenCode's database rows (both the 1.x `message`/`part` tables and the 2.x
+  `session_message`/`session_part` tables); the database is opened read-only.
 - [`src/lib/graph.ts`](src/lib/graph.ts) builds and lays out the flow graph on the
   server; the browser gets nodes, edges and timestamps, not the full events.
 - Live hook events are stored with `node:sqlite` (no native build), merged with the

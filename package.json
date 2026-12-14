@@ -1,7 +1,7 @@
 {
   "name": "javamark-agent-dashboard",
-  "version": "0.4.2",
-  "description": "See what your coding agent is doing: local dashboard with session stats, live flow graph and replay for Claude Code.",
+  "version": "0.5.0",
+  "description": "See what your coding agent is doing: local dashboard with session stats, live flow graph and replay for Claude Code and OpenCode.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -10,6 +10,7 @@
   "homepage": "https://github.com/mgoericke/javamark-agent-dashboard#readme",
   "keywords": [
     "claude-code",
+    "opencode",
     "coding-agent",
     "dashboard",
     "observability",
@@ -29,8 +30,8 @@
     "lint": "eslint",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "demo": "node scripts/demo-sessions.mjs .demo/projects && CLAUDE_PROJECTS_DIR=.demo/projects AGENT_DASHBOARD_HOME=.demo/home AGENT_DASHBOARD_DIST_DIR=.demo/next next dev -H 127.0.0.1 -p 3738",
-    "stress": "node scripts/stress-sessions.mjs .demo/stress/projects && CLAUDE_PROJECTS_DIR=.demo/stress/projects AGENT_DASHBOARD_HOME=.demo/stress/home AGENT_DASHBOARD_DIST_DIR=.demo/next-stress next dev -H 127.0.0.1 -p 3739"
+    "demo": "node scripts/demo-sessions.mjs .demo/projects && node scripts/demo-opencode.mjs .demo/opencode && OPENCODE_DATA_DIR=.demo/opencode CLAUDE_PROJECTS_DIR=.demo/projects AGENT_DASHBOARD_HOME=.demo/home AGENT_DASHBOARD_DIST_DIR=.demo/next next dev -H 127.0.0.1 -p 3738",
+    "stress": "node scripts/stress-sessions.mjs .demo/stress/projects && AGENT_DASHBOARD_OPENCODE=0 CLAUDE_PROJECTS_DIR=.demo/stress/projects AGENT_DASHBOARD_HOME=.demo/stress/home AGENT_DASHBOARD_DIST_DIR=.demo/next-stress next dev -H 127.0.0.1 -p 3739"
   },
   "dependencies": {
     "@tailwindcss/turbopack": "4.3.3",
