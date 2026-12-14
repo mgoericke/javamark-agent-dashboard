@@ -203,54 +203,9 @@ Without the plugin you can register the hook yourself: add
 
 ## How it works
 
-```mermaid
-flowchart TB
-    subgraph sources["Your machine: agent data"]
-        direction LR
-        CC["Claude Code"]
-        JSONL[("~/.claude/projects/*/*.jsonl<br/>transcripts")]
-        PLUGIN["Claude Code plugin<br/>(hook script)"]
-        OC["OpenCode"]
-        OCDB[("~/.local/share/opencode/opencode*.db")]
-        CC -- writes --> JSONL
-        CC -- fires hooks --> PLUGIN
-        OC -- writes --> OCDB
-    end
+![How it works: Claude Code transcripts and hooks plus the OpenCode database flow through the dashboard server into the browser views](docs/how-it-works.svg)
 
-    subgraph server["Dashboard server (Next.js, 127.0.0.1:3737)"]
-        direction TB
-        CPARSE["Claude parser<br/>src/lib/claude/parser.ts"]
-        OPARSE["OpenCode parser<br/>src/lib/opencode/parser.ts"]
-        EVENTS["POST /api/events"]
-        STORE[("~/.javamark-agent-dashboard/events.db<br/>live events + session index")]
-        MERGE["Merge + dedupe<br/>(by tool-use id)"]
-        GRAPH["Graph builder + layout<br/>src/lib/graph.ts"]
-        API["/api/sessions, /api/sessions/[id]"]
-        SSE["/api/stream (SSE)"]
-        EVENTS --> STORE
-        CPARSE --> MERGE
-        OPARSE --> MERGE
-        STORE --> MERGE
-        MERGE --> GRAPH --> API
-        STORE -- new events --> SSE
-    end
-
-    subgraph ui["Browser"]
-        direction LR
-        SIDEBAR["Sessions sidebar"]
-        LEDGER["Agent Ledger"]
-        FLOW["Agent Flow + Agent Replay"]
-        INSPECTOR["Agent Inspector"]
-        TIMELINE["Agent Timeline"]
-    end
-
-    JSONL -- stream + parse --> CPARSE
-    PLUGIN -- "POST (localhost only)" --> EVENTS
-    OCDB -- "read-only, polled every 1.5 s" --> OPARSE
-    API --> SIDEBAR & LEDGER & FLOW & TIMELINE
-    FLOW -- click node --> INSPECTOR
-    SSE -- "Agent Live" --> SIDEBAR & FLOW
-```
+<sub>Source: [`docs/how-it-works.mmd`](docs/how-it-works.mmd) (Mermaid). Regenerate with `npx -y @mermaid-js/mermaid-cli -i docs/how-it-works.mmd -o docs/how-it-works.svg -b white`.</sub>
 
 - [`src/lib/claude/parser.ts`](src/lib/claude/parser.ts) turns Claude Code transcripts
   into a small event schema ([`src/lib/schema.ts`](src/lib/schema.ts)): prompts,
