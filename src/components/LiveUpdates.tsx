@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 
 /**
  * Subscribes to /api/stream and refreshes the server-rendered page when a
@@ -12,15 +12,39 @@ export function LiveUpdates({ throttleMs = 1500 }: { throttleMs?: number }) {
   const [state, setState] = useState<"connecting" | "open" | "error">("connecting");
   const [lastUpdate, setLastUpdate] = useState<number>();
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [pending, startTransition] = useTransition();
+  // Start time of the refresh in flight (0: none); expires so a lost update can't block refreshes.
+  const refreshing = useRef(0);
+  useEffect(() => {
+    if (!pending) refreshing.current = 0;
+  }, [pending]);
 
   useEffect(() => {
     const es = new EventSource("/api/stream");
+    // While the user navigates (clicked a link, URL not changed yet) a refresh would
+    // compete with the navigation for the server: wait until it has landed.
+    let clickedAt = 0;
+    let clickedHref = "";
+    const onClick = (e: MouseEvent) => {
+      if ((e.target as Element | null)?.closest?.("a[href^='/']")) {
+        clickedAt = Date.now();
+        clickedHref = location.href;
+      }
+    };
+    document.addEventListener("click", onClick, true);
+    const navigating = () => location.href === clickedHref && Date.now() - clickedAt < 30_000;
     const schedule = () => {
       if (timer.current) return;
-      timer.current = setTimeout(() => {
+      timer.current = setTimeout(function tick() {
+        // One refresh at a time; retry later while navigating or still refreshing.
+        if (navigating() || Date.now() - refreshing.current < 15_000) {
+          timer.current = setTimeout(tick, throttleMs);
+          return;
+        }
         timer.current = undefined;
+        refreshing.current = Date.now();
         setLastUpdate(Date.now());
-        router.refresh();
+        startTransition(() => router.refresh());
       }, throttleMs);
     };
     es.addEventListener("hello", () => setState("open"));
@@ -29,7 +53,9 @@ export function LiveUpdates({ throttleMs = 1500 }: { throttleMs?: number }) {
     es.onerror = () => setState(es.readyState === EventSource.CLOSED ? "error" : "connecting");
     return () => {
       es.close();
+      document.removeEventListener("click", onClick, true);
       clearTimeout(timer.current);
+      timer.current = undefined;
     };
   }, [router, throttleMs]);
 

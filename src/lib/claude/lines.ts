@@ -6,28 +6,32 @@
  */
 import { createReadStream } from "node:fs";
 
-/** `offset` is the byte position of the line in the file. */
+/**
+ * `offset` is the byte position of the line in the file, `end` the position after
+ * its newline; `terminated` is false for a last line without newline (maybe still
+ * being written).
+ */
 export type Line =
-  | { text: string; offset: number; oversized?: undefined }
-  | { oversized: true; head: string; tail: string; bytes: number; offset: number };
+  | { text: string; offset: number; end: number; terminated: boolean; oversized?: undefined }
+  | { oversized: true; head: string; tail: string; bytes: number; offset: number; end: number; terminated: boolean };
 
 const HEAD = 64 * 1024;
 const TAIL = 8 * 1024;
 const NL = 0x0a;
 
-export async function* readLines(file: string, maxLineBytes: number): AsyncGenerator<Line> {
+export async function* readLines(file: string, maxLineBytes: number, start = 0): AsyncGenerator<Line> {
   let parts: Buffer[] = [];
   let size = 0;
   // Oversized line state
   let over = false;
   let head: Buffer | undefined;
   let tail = Buffer.alloc(0);
-  let pos = 0; // bytes consumed so far
-  let lineStart = 0;
+  let pos = start; // file position of the current chunk
+  let lineStart = start;
 
-  const finishLine = (): Line | undefined => {
+  const finishLine = (end: number, terminated: boolean): Line | undefined => {
     if (over) {
-      const line: Line = { oversized: true, head: head!.toString("utf8"), tail: tail.toString("utf8"), bytes: size, offset: lineStart };
+      const line: Line = { oversized: true, head: head!.toString("utf8"), tail: tail.toString("utf8"), bytes: size, offset: lineStart, end, terminated };
       over = false;
       head = undefined;
       tail = Buffer.alloc(0);
@@ -39,7 +43,7 @@ export async function* readLines(file: string, maxLineBytes: number): AsyncGener
     const text = (parts.length === 1 ? parts[0] : Buffer.concat(parts)).toString("utf8");
     parts = [];
     size = 0;
-    return { text, offset: lineStart };
+    return { text, offset: lineStart, end, terminated };
   };
 
   const append = (chunk: Buffer) => {
@@ -59,20 +63,20 @@ export async function* readLines(file: string, maxLineBytes: number): AsyncGener
     }
   };
 
-  for await (const chunk of createReadStream(/*turbopackIgnore: true*/ file, { highWaterMark: 1 << 20 }) as AsyncIterable<Buffer>) {
-    let start = 0;
+  for await (const chunk of createReadStream(/*turbopackIgnore: true*/ file, { highWaterMark: 1 << 20, start }) as AsyncIterable<Buffer>) {
+    let from = 0;
     let nl: number;
-    while ((nl = chunk.indexOf(NL, start)) !== -1) {
-      append(chunk.subarray(start, nl));
-      const line = finishLine();
+    while ((nl = chunk.indexOf(NL, from)) !== -1) {
+      append(chunk.subarray(from, nl));
+      const line = finishLine(pos + nl + 1, true);
       if (line) yield line;
-      start = nl + 1;
-      lineStart = pos + start;
+      from = nl + 1;
+      lineStart = pos + from;
     }
     // Copy: the stream may reuse its buffer.
-    if (start < chunk.length) append(Buffer.from(chunk.subarray(start)));
+    if (from < chunk.length) append(Buffer.from(chunk.subarray(from)));
     pos += chunk.length;
   }
-  const last = finishLine();
+  const last = finishLine(pos, false);
   if (last) yield last;
 }

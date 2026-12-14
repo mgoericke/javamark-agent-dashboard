@@ -2,7 +2,8 @@
 /**
  * Writes a large synthetic ~/.claude/projects tree to test memory limits:
  * many sessions, a few huge transcripts with api-request-blob lines and
- * multi-megabyte tool outputs, and one transcript with a single giant line.
+ * multi-megabyte tool outputs, one session with thousands of events, and one
+ * transcript with a single giant line.
  *
  *   node scripts/stress-sessions.mjs /tmp/stress-projects [sessions=500] [hugeMB=600]
  *
@@ -23,7 +24,7 @@ const filler = (n, seed = "x") => {
   return unit.repeat(Math.ceil(n / unit.length)).slice(0, n);
 };
 
-async function writeSession(file, id, cwd, { turns, toolsPerTurn, outputBytes, blobEvery = 0, blobBytes = 0, giantLineBytes = 0 }) {
+async function writeSession(file, id, cwd, { turns, toolsPerTurn, outputBytes, blobEvery = 0, blobBytes = 0, giantLineBytes = 0, editEvery = 0 }) {
   const ws = createWriteStream(file);
   let t = T0 + Math.floor(Math.random() * 30) * 86_400_000;
   let n = 0;
@@ -41,7 +42,13 @@ async function writeSession(file, id, cwd, { turns, toolsPerTurn, outputBytes, b
       if (blobEvery && n % blobEvery === 0) {
         await w({ type: "api-request-blob", sessionId: id, hash: `h${n}`, message: { body: blob } });
       }
-      await w({ type: "assistant", uuid: `a${++n}`, ...base(), message: { id: `msg${n}`, role: "assistant", model: MODEL, content: [{ type: "tool_use", id: tid, name: k % 3 ? "Read" : "Bash", input: k % 3 ? { file_path: `${cwd}/src/m${k}.ts` } : { command: "npm test" } }], usage } });
+      const edit = editEvery && k % editEvery === editEvery - 1;
+      const input = edit
+        ? { file_path: `${cwd}/src/m${(turn * 7 + k) % 60}.ts`, old_string: `const v${turn} = ${k};\nexport default v${turn};`, new_string: `const v${turn} = ${k + 1};\nexport default v${turn};` }
+        : k % 3
+          ? { file_path: `${cwd}/src/m${k}.ts` }
+          : { command: "npm test" };
+      await w({ type: "assistant", uuid: `a${++n}`, ...base(), message: { id: `msg${n}`, role: "assistant", model: MODEL, content: [{ type: "tool_use", id: tid, name: edit ? "Edit" : k % 3 ? "Read" : "Bash", input }], usage } });
       await w({ type: "user", uuid: `u${++n}`, ...base(), message: { role: "user", content: [{ type: "tool_result", tool_use_id: tid, content: big }] }, toolUseResult: { stdout: big } });
     }
     if (giantLineBytes && turn === 1) {
@@ -93,6 +100,16 @@ for (const [k, opts] of huge.entries()) {
   mkdirSync(dir, { recursive: true });
   const id = uuid(900_000 + k);
   await writeSession(path.join(dir, `${id}.jsonl`), id, "/home/dev/stress/huge", opts);
+  written++;
+}
+// A long session: thousands of events (big graph and timeline), modest file size.
+{
+  const dir = path.join(out, "-home-dev-stress-long");
+  mkdirSync(dir, { recursive: true });
+  const id = uuid(950_000);
+  await writeSession(path.join(dir, `${id}.jsonl`), id, "/home/dev/stress/long", {
+    turns: 400, toolsPerTurn: 8, outputBytes: 6_000, editEvery: 4,
+  });
   written++;
 }
 // A transcript with one 600 MB line (above V8's maximum string length).
