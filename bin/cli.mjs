@@ -32,6 +32,8 @@ Usage: javamark-agent-dashboard [options]
   --max-text-kb <n>    Keep at most n KB of text per output/message (default 32)
   --cache-mb <n>       Memory for parsed sessions (default 256)
   --page-size <n>      Sessions per page in the sidebar (default 100)
+  --project <path|name>  Show only this project's sessions (".": the current folder;
+                       switch in the sidebar any time)
   -h, --help     Show this help
 
 Data: ~/.javamark-agent-dashboard (override with AGENT_DASHBOARD_HOME)
@@ -59,6 +61,16 @@ for (const [flag, name] of [
   const i = args.indexOf(flag);
   if (i >= 0 && args[i + 1]) env[name] = flag === "--projects" ? path.resolve(args[i + 1]) : args[i + 1];
 }
+
+// --project: a path (".", "../x", "/abs") becomes absolute, a bare name stays a name.
+const projectArg = args.indexOf("--project");
+const projectValue = projectArg >= 0 ? args[projectArg + 1] : process.env.AGENT_DASHBOARD_PROJECT;
+const project =
+  projectValue && (projectValue.startsWith(".") || /[\\/]/.test(projectValue) || path.isAbsolute(projectValue))
+    ? path.resolve(projectValue)
+    : projectValue || undefined;
+if (project) env.AGENT_DASHBOARD_PROJECT = project;
+const openUrl = project ? `${url}/?${new URLSearchParams({ project })}` : url;
 
 /** Files the app is built from; their hash decides whether a build is current. */
 const APP_FILES = ["src", "public", "package.json", "next.config.ts", "tsconfig.json", "next-env.d.ts"];
@@ -131,7 +143,7 @@ const current = await running();
 if (current) {
   if (current.build === sourceHash) {
     console.log(`▸ Dashboard ${buildLabel} already running at ${url}`);
-    openBrowser(url);
+    openBrowser(openUrl);
     process.exit(0);
   }
   const old = current.version ? `v${current.version}${current.commit ? ` · ${current.commit}` : ""}` : "an older version";
@@ -197,8 +209,8 @@ server.on("exit", (code) => process.exit(code ?? 0));
 for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => server.kill(sig));
 
 if (await waitForServer()) {
-  console.log(`\n  ✦ javamark agent dashboard: ${url}\n  Live events: install the Claude Code plugin (see README) or keep it transcript-only.\n  Ctrl+C to stop.\n`);
-  openBrowser(url);
+  console.log(`\n  ✦ javamark agent dashboard: ${url}${project ? `\n  Project filter: ${project} (change it in the sidebar)` : ""}\n  Live events: install the Claude Code plugin (see README) or keep it transcript-only.\n  Ctrl+C to stop.\n`);
+  openBrowser(openUrl);
 } else {
   console.error(`Server did not come up on ${url}. Is the port in use? Try --port <n>.`);
 }

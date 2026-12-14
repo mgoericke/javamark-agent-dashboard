@@ -49,8 +49,21 @@ hooks fire with the install scope:
 | `project` | `claude plugin install javamark-agent-dashboard@javamark-agent-dashboard --scope project` | this repository, for everyone who uses it | `.claude/settings.json` (committed) |
 | `local` | `claude plugin install javamark-agent-dashboard@javamark-agent-dashboard --scope local` | this repository, only for you | `.claude/settings.local.json` (not committed) |
 
-The scope only decides which sessions send live events. The dashboard itself
-always lists all sessions it finds in the transcript folder.
+The scope only decides which sessions send live events. It does **not** filter
+what the dashboard shows: that always starts from all sessions in the transcript
+folder. To look at one project, use the **project filter**:
+
+- **In the sidebar:** the *Project* picker at the top lists every project (named
+  after its folder, with the number of sessions) and is searchable. The choice is
+  part of the URL (`?project=…`, shareable and bookmarkable) and remembered per browser.
+  *All projects* removes the filter.
+- **At start:** `--project <path|name>` opens the dashboard filtered to one project.
+  `--project .` means the folder you start it in (subfolders included), a bare name
+  such as `--project todo-api` matches every project folder with that name.
+
+```bash
+cd ~/work/todo-api && npx github:mgoericke/javamark-agent-dashboard --project .
+```
 
 ## Updating
 
@@ -124,6 +137,7 @@ npx github:mgoericke/javamark-agent-dashboard --port 4000 --no-open
 | `CLAUDE_PROJECTS_DIR` | `~/.claude/projects` | Where Claude Code transcripts are read from |
 | `AGENT_DASHBOARD_URL` | `http://127.0.0.1:3737/api/events` | Hook target, if the dashboard runs on another port |
 | `--projects`, `CLAUDE_PROJECTS_DIR` | `~/.claude/projects` | Transcript folder (same as above, as a flag) |
+| `--project`, `AGENT_DASHBOARD_PROJECT` | all projects | Default project filter: a path (`.` = current folder) or a folder name; `?project=all` in the URL shows everything again |
 
 ### Limits
 
@@ -191,13 +205,13 @@ Built with [Next.js](https://nextjs.org), [React Flow](https://reactflow.dev),
 
 | Route | Description |
 | --- | --- |
-| `GET /api/sessions` | All sessions with summaries, newest first |
+| `GET /api/sessions` | Sessions with summaries, newest first, plus the project list: `?project=<path\|name\|all>` filters, `&offset=&limit=` pages |
 | `GET /api/sessions/[id]` | `{ summary, events }` of one session |
 | `GET /api/sessions/[id]/nodes/[nodeId]` | What was processed in one graph node |
 | `GET /api/sessions/[id]/text?event=…&field=output\|input\|text\|prompt` | Full text of one shortened field: `&offset=&length=` for a chunk, `&download=1` for a file, `&raw=1` for a skipped transcript line |
 | `POST /api/events` | Receives Claude Code hook payloads |
 | `GET /api/events?sessionId=…&since=<seq>` | Stored live events, incrementally |
-| `GET /api/stream` | Server-Sent Events: `live`, `session-updated`, `ping` |
+| `GET /api/stream` | Server-Sent Events: `live`, `session-updated`, `ping`; `?project=` limits them to one project |
 | `GET /api/health` | `{ app, ok }` |
 
 ## Development

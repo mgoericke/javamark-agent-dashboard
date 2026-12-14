@@ -1,9 +1,18 @@
 import Link from "next/link";
 import { LiveBadge } from "./LiveUpdates";
 import type { SessionListItem } from "@/lib/claude/store";
+import { sessionHref } from "@/lib/projects";
 import { formatDate, formatDuration, formatTokens, projectName, toolErrorCount, totalTokens } from "@/lib/format";
 
-export function SessionList({ sessions, selectedId }: { sessions: SessionListItem[]; selectedId?: string }) {
+export function SessionList({
+  sessions,
+  selectedId,
+  project,
+}: {
+  sessions: SessionListItem[];
+  selectedId?: string;
+  project?: string;
+}) {
   return (
     <nav className="flex flex-col gap-1 p-2" aria-label="Sessions">
       {sessions.map((s) => {
@@ -14,7 +23,7 @@ export function SessionList({ sessions, selectedId }: { sessions: SessionListIte
         return (
           <Link
             key={s.id}
-            href={`/?s=${s.id}`}
+            href={sessionHref(s.id, project)}
             aria-current={active ? "page" : undefined}
             className={`group rounded-lg border px-3 py-2.5 transition-colors ${
               active
@@ -45,7 +54,19 @@ export function SessionList({ sessions, selectedId }: { sessions: SessionListIte
           </Link>
         );
       })}
-      {sessions.length === 0 && (
+      {sessions.length === 0 && project && (
+        <div className="space-y-2 p-4 text-sm text-zinc-400">
+          <p className="font-medium text-zinc-200">No sessions in this project.</p>
+          <p>
+            Pick another project above, or{" "}
+            <Link href="/?project=all" className="text-violet-300 underline underline-offset-4">
+              show all projects
+            </Link>
+            .
+          </p>
+        </div>
+      )}
+      {sessions.length === 0 && !project && (
         <div className="space-y-2 p-4 text-sm text-zinc-400">
           <p className="font-medium text-zinc-200">No sessions yet.</p>
           <p>

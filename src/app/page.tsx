@@ -2,12 +2,14 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { limits } from "@/lib/limits";
 import { buildInfo } from "@/lib/build-info";
-import { getSession, listSessions } from "@/lib/claude/store";
+import { getSession } from "@/lib/claude/store";
+import { defaultProject, sessionsFor } from "@/lib/claude/project-filter";
+import { ProjectPicker } from "@/components/ProjectPicker";
 import { formatDate, projectName } from "@/lib/format";
 import { SessionList } from "@/components/SessionList";
 import { SessionOverview } from "@/components/SessionOverview";
 import { Timeline } from "@/components/Timeline";
-import { LiveBadge, LiveUpdates } from "@/components/LiveUpdates";
+import { LiveBadge, LiveStatus, LiveUpdates } from "@/components/LiveUpdates";
 import { FlowReplay } from "@/components/FlowReplay";
 import { SessionHotkeys } from "@/components/SessionHotkeys";
 import { buildFlowGraph } from "@/lib/graph";
@@ -16,13 +18,13 @@ type SearchParams = PageProps<"/">["searchParams"];
 
 async function selectedFrom(searchParams: SearchParams) {
   const sp = await searchParams;
-  const sessions = await listSessions();
+  const { all, sessions, filter, projects } = await sessionsFor(typeof sp.project === "string" ? sp.project : undefined);
   const selectedId = (typeof sp.s === "string" ? sp.s : undefined) ?? sessions[0]?.id;
-  return { sessions, selectedId };
+  return { all, sessions, filter, projects, selectedId, fromUrl: typeof sp.project === "string" };
 }
 
 async function Sidebar({ searchParams }: { searchParams: SearchParams }) {
-  const { sessions, selectedId } = await selectedFrom(searchParams);
+  const { all, sessions, filter, projects, selectedId, fromUrl } = await selectedFrom(searchParams);
   const sp = await searchParams;
   // Only a page of sessions is rendered; the selected one is always included.
   const pageSize = limits().pageSize;
@@ -31,13 +33,26 @@ async function Sidebar({ searchParams }: { searchParams: SearchParams }) {
   const selected = sessions.find((x) => x.id === selectedId);
   if (selected && !visible.includes(selected)) visible.push(selected);
   const rest = sessions.length - shown;
-  const more = new URLSearchParams({ ...(selectedId ? { s: selectedId } : {}), n: String(shown + pageSize) });
+  const more = new URLSearchParams({
+    ...(filter ? { project: filter } : {}),
+    ...(selectedId ? { s: selectedId } : {}),
+    n: String(shown + pageSize),
+  });
   return (
     <>
+      <ProjectPicker
+        projects={projects}
+        total={all.length}
+        matching={sessions.length}
+        current={filter}
+        fromUrl={fromUrl}
+        serverDefault={Boolean(defaultProject())}
+      />
       <p className="px-4 pt-2 text-xs text-zinc-400">
-        {sessions.length} Claude Code sessions · <kbd className="font-mono">J</kbd>/<kbd className="font-mono">K</kbd> to switch
+        {filter ? `${sessions.length} of ${all.length}` : sessions.length} Claude Code sessions ·{" "}
+        <kbd className="font-mono">J</kbd>/<kbd className="font-mono">K</kbd> to switch
       </p>
-      <SessionList sessions={visible} selectedId={selectedId} />
+      <SessionList sessions={visible} selectedId={selectedId} project={filter} />
       {rest > 0 && (
         <Link
           href={`/?${more}`}
@@ -47,7 +62,7 @@ async function Sidebar({ searchParams }: { searchParams: SearchParams }) {
           Show {Math.min(rest, pageSize)} more ({rest} older)
         </Link>
       )}
-      <SessionHotkeys ids={visible.map((x) => x.id)} selectedId={selectedId} />
+      <SessionHotkeys ids={visible.map((x) => x.id)} selectedId={selectedId} project={filter} />
     </>
   );
 }
@@ -131,7 +146,9 @@ export default function Home({ searchParams }: PageProps<"/">) {
             {buildInfo().label}
           </p>
           <div className="mt-2">
-            <LiveUpdates />
+            <Suspense fallback={<LiveStatus state="connecting" />}>
+              <LiveUpdates />
+            </Suspense>
           </div>
         </header>
         <div className="flex-1 overflow-y-auto">
