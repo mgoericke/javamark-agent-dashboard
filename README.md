@@ -91,6 +91,11 @@ If npx ever keeps an old copy, clear its cache and run again:
   active nodes while a replay runs or in fullscreen; toggle with `W`. A second-screen
   mode is coming next.
 
+On wide screens (about 1920 px and up) Agent Flow and Agent Timeline sit side by side;
+drag the divider (or focus it and use ←/→, double-click to reset) to share the
+space, and drag the Agent Inspector's left edge to make it wider. Both widths are
+remembered per browser.
+
 The sessions sidebar lists every session with project, date, tokens, tool calls,
 duration, failed calls and a LIVE badge; `J` / `K` switch sessions.
 

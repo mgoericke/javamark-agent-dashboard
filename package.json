@@ -1,6 +1,6 @@
 {
   "name": "javamark-agent-dashboard",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "See what your coding agent is doing: local dashboard with session stats, live flow graph and replay for Claude Code.",
   "license": "MIT",
   "repository": {

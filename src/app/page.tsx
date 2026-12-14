@@ -9,6 +9,7 @@ import { SessionOverview } from "@/components/SessionOverview";
 import { Timeline } from "@/components/Timeline";
 import { LiveBadge, LiveUpdates } from "@/components/LiveUpdates";
 import { FlowReplay } from "@/components/FlowReplay";
+import { DetailLayout } from "@/components/DetailLayout";
 import { SessionHotkeys } from "@/components/SessionHotkeys";
 import { buildFlowGraph } from "@/lib/graph";
 
@@ -68,7 +69,7 @@ async function Detail({ searchParams }: { searchParams: SearchParams }) {
   const s = session.summary;
   const graph = buildFlowGraph(session.events, s.cwd);
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 md:px-8">
+    <div className="space-y-6 px-4 py-6 md:px-8">
       <header>
         <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
           {session.live && <LiveBadge />}
@@ -95,21 +96,27 @@ async function Detail({ searchParams }: { searchParams: SearchParams }) {
           </p>
         )}
       </header>
-      <section>
-        <h3 className="mb-3 flex flex-wrap items-center gap-x-2 text-sm font-semibold text-zinc-200">
-          Agent Flow <span className="font-normal text-zinc-500">&amp; Replay</span>
-          <span className="text-xs font-normal text-zinc-400">
-            <span className="text-sky-300">❯ Prompt</span> → <span className="text-violet-300">✦ Agent</span> →{" "}
-            <span className="text-amber-300">⚙ Tools</span> / <span className="text-pink-300">⑂ Subagents</span> →{" "}
-            <span className="text-emerald-300">▤ Files</span> · click a node for details
-          </span>
-        </h3>
-        <FlowReplay key={s.id} sessionId={s.id} graph={graph} />
-      </section>
-      <SessionOverview s={s} />
-      <section>
-        <Timeline sessionId={s.id} events={session.events} cwd={s.cwd} eventNodes={graph.eventNodes} />
-      </section>
+      <DetailLayout
+        flow={
+          <section className="flex min-h-0 flex-1 flex-col">
+            <h3 className="mb-3 flex flex-wrap items-center gap-x-2 text-sm font-semibold text-zinc-200">
+              Agent Flow <span className="font-normal text-zinc-500">&amp; Replay</span>
+              <span className="text-xs font-normal text-zinc-400">
+                <span className="text-sky-300">❯ Prompt</span> → <span className="text-violet-300">✦ Agent</span> →{" "}
+                <span className="text-amber-300">⚙ Tools</span> / <span className="text-pink-300">⑂ Subagents</span> →{" "}
+                <span className="text-emerald-300">▤ Files</span> · click a node for details
+              </span>
+            </h3>
+            <FlowReplay key={s.id} sessionId={s.id} graph={graph} />
+          </section>
+        }
+        ledger={<SessionOverview s={s} />}
+        timeline={
+          <section>
+            <Timeline sessionId={s.id} events={session.events} cwd={s.cwd} eventNodes={graph.eventNodes} />
+          </section>
+        }
+      />
     </div>
   );
 }

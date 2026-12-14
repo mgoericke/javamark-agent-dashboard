@@ -1,6 +1,6 @@
 {
   "name": "javamark-agent-dashboard",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Streams Claude Code hook events to the local javamark agent dashboard (http://127.0.0.1:3737).",
   "author": {
     "name": "mgoericke"
