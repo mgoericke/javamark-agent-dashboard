@@ -4,7 +4,7 @@ import path from "node:path";
 import { limits, SUMMARY_TEXT_CHARS } from "../limits";
 import { liveActivity, liveEvents, summaryIndex } from "../live/store";
 import { mergeLiveEvents } from "../merge";
-import type { ParsedSession, SessionActivity, SessionEvent, SessionSummary } from "../schema";
+import type { ParsedSession, SessionActivity, SessionSummary } from "../schema";
 import { readLines } from "./lines";
 import {
   assembleSession,
@@ -12,7 +12,6 @@ import {
   summarize,
   TranscriptParser,
   type ParseOptions,
-  type ParsedTranscript,
 } from "./parser";
 
 /** A session counts as live if it showed activity within this window. */
@@ -89,37 +88,79 @@ async function subagentFiles(t: TranscriptFile): Promise<SubagentFile[]> {
   return out;
 }
 
-/** Streams one transcript file through the parser; never reads it whole. */
-async function parseFile(file: string, opts: ParseOptions): Promise<ParsedTranscript> {
-  const parser = new TranscriptParser(opts);
+/**
+ * Parse state of one transcript file that can be continued when the file grows:
+ * Claude Code only appends, so a live session costs only its new lines.
+ */
+interface Tail {
+  parser: TranscriptParser;
+  /** Bytes parsed so far (always at a line boundary). */
+  offset: number;
+  /** The byte before `offset`, to notice a rewritten file. */
+  lastByte?: number;
+  /** File identity (inode); a new file under the same name starts over. */
+  ino?: number;
+}
+
+async function byteAt(file: string, pos: number): Promise<number | undefined> {
+  const fh = await fs.open(/*turbopackIgnore: true*/ file, "r");
+  try {
+    const buf = Buffer.alloc(1);
+    const { bytesRead } = await fh.read(buf, 0, 1, pos);
+    return bytesRead ? buf[0] : undefined;
+  } finally {
+    await fh.close();
+  }
+}
+
+/** Brings `tail` up to the end of `file` (or starts a new one); never reads the file whole. */
+async function advance(file: string, tail: Tail | undefined, opts: ParseOptions): Promise<Tail> {
+  const st = await fs.stat(/*turbopackIgnore: true*/ file);
+  let t = tail;
+  if (t && (t.ino !== st.ino || st.size < t.offset || (t.offset > 0 && (await byteAt(file, t.offset - 1)) !== t.lastByte))) {
+    t = undefined; // replaced or rewritten: start over
+  }
+  t ??= { parser: new TranscriptParser(opts), offset: 0, ino: st.ino };
+  if (st.size === t.offset) return t;
   const maxLineBytes = opts.maxLineBytes ?? limits().maxLineBytes;
-  for await (const line of readLines(file, maxLineBytes)) {
-    if (line.oversized) parser.addOversized(line.head, line.tail, line.bytes);
-    else parser.addLine(line.text);
+  for await (const line of readLines(file, maxLineBytes, t.offset)) {
+    if (!line.terminated) {
+      // Possibly still being written: only take it if it is complete JSON.
+      if (line.oversized) break;
+      try {
+        JSON.parse(line.text);
+      } catch {
+        break;
+      }
+    }
+    if (line.oversized) t.parser.addOversized(line.head, line.tail, line.bytes);
+    else t.parser.addLine(line.text);
+    t.offset = line.end;
   }
-  return parser.result();
+  if (t.offset > 0) t.lastByte = await byteAt(file, t.offset - 1);
+  return t;
 }
 
-async function parseSession(t: TranscriptFile, subs: SubagentFile[], textLimit: number) {
+interface Tails {
+  main?: Tail;
+  subs: Map<string, Tail>;
+}
+
+async function parseSession(t: TranscriptFile, subs: SubagentFile[], textLimit: number, prev?: Tails) {
   const { maxLineBytes } = limits();
-  const main = await parseFile(t.file, { sessionId: t.sessionId, textLimit, maxLineBytes });
-  const parsedSubs: ParsedTranscript[] = [];
+  const tails: Tails = { subs: new Map() };
+  tails.main = await advance(t.file, prev?.main, { sessionId: t.sessionId, textLimit, maxLineBytes });
   for (const sub of subs) {
-    parsedSubs.push(await parseFile(sub.file, { sessionId: t.sessionId, agentId: sub.agentId, textLimit, maxLineBytes }));
+    const opts = { sessionId: t.sessionId, agentId: sub.agentId, textLimit, maxLineBytes };
+    tails.subs.set(sub.agentId, await advance(sub.file, prev?.subs.get(sub.agentId), opts));
   }
-  const session = assembleSession(t.sessionId, main, parsedSubs);
-  const approxBytes = session.events.reduce((n, e) => n + approxSize(e), 0);
-  return { session, approxBytes };
-}
-
-/** Rough in-memory size of an event (strings count twice: UTF-16). */
-function approxSize(e: SessionEvent): number {
-  let n = 300;
-  for (const v of Object.values(e)) {
-    if (typeof v === "string") n += v.length * 2;
-    else if (v && typeof v === "object") n += Math.min(JSON.stringify(v).length * 2, 1 << 20);
-  }
-  return n;
+  const session = assembleSession(
+    t.sessionId,
+    tails.main.parser.result(),
+    [...tails.subs.values()].map((x) => x.parser.result()),
+  );
+  const approxBytes = [tails.main, ...tails.subs.values()].reduce((n, x) => n + x.parser.approxBytes, 0);
+  return { session, approxBytes, tails };
 }
 
 const fingerprintOf = (t: TranscriptFile, subs: SubagentFile[]) =>
@@ -129,57 +170,86 @@ const fingerprintOf = (t: TranscriptFile, subs: SubagentFile[]) =>
  * Fully parsed sessions, least recently used first. Bounded by a memory budget
  * (AGENT_DASHBOARD_CACHE_MB); the session being viewed is always kept.
  */
+type CacheEntry = { key: string; session: ParsedSession; bytes: number; tails: Tails };
 const g = globalThis as typeof globalThis & {
-  __agentDashboardSessions?: Map<string, { key: string; session: ParsedSession; bytes: number }>;
+  __agentDashboardSessions?: Map<string, CacheEntry>;
   __agentDashboardSummaries?: Map<string, { key: string; summary: SessionSummary }>;
+  __agentDashboardLiteTails?: Map<string, Tails>;
+  __agentDashboardInflight?: Map<string, Promise<unknown>>;
 };
 const cache = (g.__agentDashboardSessions ??= new Map());
 const summaries = (g.__agentDashboardSummaries ??= new Map());
+/** Summary parse state of recently changed (live) files, so a growing file isn't re-read. */
+const liteTails = (g.__agentDashboardLiteTails ??= new Map());
+const LITE_TAILS = 16;
+/** Parses in progress: a second request for the same file waits for the first. */
+const inflight = (g.__agentDashboardInflight ??= new Map());
 
-async function load(t: TranscriptFile): Promise<ParsedSession> {
-  const subs = await subagentFiles(t);
-  const key = fingerprintOf(t, subs);
-  const hit = cache.get(t.file);
-  if (hit?.key === key) {
-    cache.delete(t.file); // re-insert as most recently used
-    cache.set(t.file, hit);
-    return hit.session;
-  }
-  cache.delete(t.file);
-  const { session, approxBytes } = await parseSession(t, subs, limits().maxTextChars);
-  cache.set(t.file, { key, session, bytes: approxBytes });
-  let total = 0;
-  for (const v of cache.values()) total += v.bytes;
-  for (const [file, v] of cache) {
-    if (total <= limits().cacheBytes || file === t.file) break;
-    cache.delete(file);
-    total -= v.bytes;
-  }
-  return session;
+function once<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const running = inflight.get(key) as Promise<T> | undefined;
+  if (running) return running;
+  const p = fn().finally(() => inflight.delete(key));
+  inflight.set(key, p);
+  return p;
+}
+
+function load(t: TranscriptFile): Promise<ParsedSession> {
+  return once(`full:${t.file}`, async () => {
+    const subs = await subagentFiles(t);
+    const key = fingerprintOf(t, subs);
+    const hit = cache.get(t.file);
+    cache.delete(t.file); // re-inserted below as most recently used
+    if (hit?.key === key) {
+      cache.set(t.file, hit);
+      return hit.session;
+    }
+    const { session, approxBytes, tails } = await parseSession(t, subs, limits().maxTextChars, hit?.tails);
+    cache.set(t.file, { key, session, bytes: approxBytes, tails });
+    let total = 0;
+    for (const v of cache.values()) total += v.bytes;
+    for (const [file, v] of cache) {
+      if (total <= limits().cacheBytes || file === t.file) break;
+      cache.delete(file);
+      total -= v.bytes;
+    }
+    return session;
+  });
 }
 
 /**
  * Summary of one session for the list: from memory, then the SQLite index, and
- * only parsed (with tiny text limits, then dropped) when the file changed.
+ * only parsed (with tiny text limits) when the file changed. A file that keeps
+ * changing is continued from where the last parse stopped.
  */
 async function summaryOf(t: TranscriptFile): Promise<SessionSummary> {
   const subs = await subagentFiles(t);
   const key = fingerprintOf(t, subs);
   const mem = summaries.get(t.file);
   if (mem?.key === key) return mem.summary;
-  const full = cache.get(t.file);
-  let summary: SessionSummary | undefined = full?.key === key ? full.session.summary : undefined;
-  if (!summary) {
-    const stored = summaryIndex.get(t.file, key);
-    if (stored) summary = JSON.parse(stored) as SessionSummary;
-  }
-  if (!summary) {
-    summary = (await parseSession(t, subs, SUMMARY_TEXT_CHARS)).session.summary;
-    delete summary.truncatedEvents; // only meaningful with the full text limit
-    summaryIndex.put(t.file, key, JSON.stringify(summary));
-  }
-  summaries.set(t.file, { key, summary });
-  return summary;
+  return once(`lite:${t.file}:${key}`, async () => {
+    const full = cache.get(t.file);
+    let summary: SessionSummary | undefined = full?.key === key ? full.session.summary : undefined;
+    if (!summary && !mem) {
+      const stored = summaryIndex.get(t.file, key);
+      if (stored) summary = JSON.parse(stored) as SessionSummary;
+    }
+    if (!summary && full) summary = (await load(t)).summary; // open session: continue its full parse
+    if (!summary) {
+      const prev = liteTails.get(t.file);
+      const { session, tails } = await parseSession(t, subs, SUMMARY_TEXT_CHARS, prev);
+      summary = { ...session.summary };
+      delete summary.truncatedEvents; // only meaningful with the full text limit
+      summaryIndex.put(t.file, key, JSON.stringify(summary));
+      // Keep the state only for files that changed after a first look (live ones).
+      liteTails.delete(t.file);
+      if (mem || prev) {
+        liteTails.set(t.file, tails);
+        if (liteTails.size > LITE_TAILS) liteTails.delete(liteTails.keys().next().value!);
+      }
+    }
+    summaries.set(t.file, { key, summary });
+    return summary;
+  });
 }
 
 /** Runs `fn` over `items` with at most `n` in flight. */

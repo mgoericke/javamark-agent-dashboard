@@ -20,6 +20,7 @@ import { createContext, memo, use, useCallback, useEffect, useMemo, useRef, useS
 import { layoutFlow, type FlowGraph, type FlowNode, type FlowNodeKind } from "@/lib/graph";
 import { formatClock } from "@/lib/format";
 import { KIND_TITLE, NodeDetailPanel } from "./NodeDetailPanel";
+import { useWideLayout } from "./DetailLayout";
 import { ParticleLayer, type ParticleEdge } from "./ParticleLayer";
 
 type NodeData = Record<string, unknown> &
@@ -186,6 +187,10 @@ function Camera({
 }) {
   const { setViewport, getViewport, fitView } = useReactFlow();
   const goal = useRef<{ x: number; y: number; zoom: number } | null>(null);
+  const followRef = useRef(follow);
+  useEffect(() => {
+    followRef.current = follow;
+  }, [follow]);
   const y = target?.y;
 
   useEffect(() => {
@@ -233,6 +238,29 @@ function Camera({
     const id = setTimeout(() => void fitView({ padding: 0.08, maxZoom: 1, duration: 350 }), 60);
     return () => clearTimeout(id);
   }, [fullscreen, follow, overview, fitView]);
+
+  // Refit when the graph area changes size (window, splitter, layout switch).
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    let last = { w: el.clientWidth, h: el.clientHeight };
+    let id: ReturnType<typeof setTimeout> | undefined;
+    const ro = new ResizeObserver(() => {
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      if (Math.abs(w - last.w) < 24 && Math.abs(h - last.h) < 24) return;
+      last = { w, h };
+      clearTimeout(id);
+      id = setTimeout(() => {
+        if (!followRef.current) void fitView({ padding: 0.08, maxZoom: 1, duration: 250 });
+      }, 150);
+    });
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      clearTimeout(id);
+    };
+  }, [box, fitView]);
 
   useEffect(() => {
     if (!center) return;
@@ -405,6 +433,8 @@ export function FlowReplay({ graph: rawGraph, sessionId }: { graph: FlowGraph; s
   const [follow, setFollow] = useState(false);
   const [followHint, setFollowHint] = useState(false);
   const [overview, setOverview] = useState(0);
+  // Side-by-side layout: the graph fills its column instead of a fixed height.
+  const fill = useWideLayout();
   const [center, setCenterOn] = useState<{ id: string; nonce: number }>();
   const { ref: fsRef, active: isFull, overlay, toggle: toggleFullscreen, exitOverlay } = useFullscreen();
   const returnFocus = useRef<string | undefined>(undefined);
@@ -690,10 +720,10 @@ export function FlowReplay({ graph: rawGraph, sessionId }: { graph: FlowGraph; s
     <div
       ref={fsRef}
       className={`flex scroll-mt-4 flex-col overflow-hidden bg-zinc-950 ${
-        isFull ? "h-full w-full" : "rounded-xl border border-zinc-800"
+        isFull ? "h-full w-full" : `rounded-xl border border-zinc-800 ${fill ? "min-h-0 flex-1" : ""}`
       } ${overlay ? "fixed inset-0 z-50 h-screen w-screen" : ""}`}
     >
-      <div ref={boxRef} className={`relative ${isFull ? "min-h-0 flex-1" : "h-[540px]"}`}>
+      <div ref={boxRef} className={`relative ${isFull || fill ? "min-h-0 flex-1" : "h-[540px]"}`}>
         <ReactFlow<FlowRFNode, Edge>
           nodes={nodes}
           edges={edges}

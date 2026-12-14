@@ -56,7 +56,7 @@ describe("readLines", () => {
     expect(over.head.startsWith('{"type":"user"')).toBe(true);
     expect(over.head.length).toBeLessThanOrEqual(64 * 1024);
     expect(over.tail.endsWith('"timestamp":"end"}')).toBe(true);
-    expect(lines[2]).toEqual({ text: "after", offset: 6 + big.length + 1 });
+    expect(lines[2]).toMatchObject({ text: "after", offset: 6 + big.length + 1 });
     expect(over.offset).toBe(6);
   });
 });
