@@ -21,15 +21,15 @@ function Body({ e, cwd, sessionId }: { e: SessionEvent; cwd?: string; sessionId:
     case "session_start":
       return <span className="font-mono text-xs text-zinc-400">{e.cwd && shortPath(e.cwd)} {e.gitBranch && `· ${e.gitBranch}`}</span>;
     case "user_prompt":
-      return <FullText {...clipText(e.text, 600)} limit={600} source={{ sessionId, event: fullTextRef(e, "text"), field: "text" }} as="p" className="whitespace-pre-wrap text-sm text-zinc-100" />;
+      return <FullText {...clipText(e.text, 600)} limit={600} source={{ sessionId, event: fullTextRef(e, "text"), field: "text" }} as="p" className="max-w-[110ch] whitespace-pre-wrap text-sm text-zinc-100" />;
     case "assistant_message":
-      return <FullText {...clipText(e.text, 600)} limit={600} source={{ sessionId, event: fullTextRef(e, "text"), field: "text" }} as="p" className="whitespace-pre-wrap text-sm text-zinc-300" />;
+      return <FullText {...clipText(e.text, 600)} limit={600} source={{ sessionId, event: fullTextRef(e, "text"), field: "text" }} as="p" className="max-w-[110ch] whitespace-pre-wrap text-sm text-zinc-300" />;
     case "thinking":
       return (
         <details className="text-sm text-zinc-500">
           <summary className="cursor-pointer italic text-zinc-400">{e.text.slice(0, 120)}…</summary>
           <div className="mt-1">
-            <FullText {...clipText(e.text, 6000)} limit={6000} source={{ sessionId, event: fullTextRef(e, "text"), field: "text" }} as="p" className="whitespace-pre-wrap" />
+            <FullText {...clipText(e.text, 6000)} limit={6000} source={{ sessionId, event: fullTextRef(e, "text"), field: "text" }} as="p" className="max-w-[110ch] whitespace-pre-wrap" />
           </div>
         </details>
       );

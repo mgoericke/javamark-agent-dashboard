@@ -79,7 +79,7 @@ export function SessionOverview({ s }: { s: SessionSummary }) {
   const maxTok = Math.max(s.tokens.input, s.tokens.output, s.tokens.cacheCreation, s.tokens.cacheRead);
 
   return (
-    <section className="space-y-4" aria-labelledby="ledger-title">
+    <section className="@container space-y-4" aria-labelledby="ledger-title">
       <h3 id="ledger-title" className="text-sm font-semibold text-zinc-200">
         Agent Ledger
       </h3>
@@ -103,7 +103,7 @@ export function SessionOverview({ s }: { s: SessionSummary }) {
         <span className="font-semibold text-zinc-50">{formatDuration(s.activeDurationMs ?? s.durationMs)}</span>
         {s.activeDurationMs !== undefined && <span className="text-zinc-400"> of active work</span>}.
       </p>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-2 @xl:grid-cols-3 @4xl:grid-cols-5">
         <Stat label="Prompts" value={String(s.userPromptCount)} hint={plural(s.assistantMessageCount, "reply", "replies")} />
         <Stat label="Tool calls" value={String(s.toolCallCount)} hint={plural(tools.length, "distinct tool")} />
         <Stat
@@ -131,7 +131,7 @@ export function SessionOverview({ s }: { s: SessionSummary }) {
         />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4 @4xl:grid-cols-2 @[90rem]:grid-cols-3">
         <Panel title="Tokens">
           <div className="space-y-2">
             <Bar label="Input" value={s.tokens.input} max={maxTok} color="bg-emerald-500" hint="New input tokens" />
@@ -185,11 +185,10 @@ export function SessionOverview({ s }: { s: SessionSummary }) {
             {tools.length === 0 && <p className="text-sm text-zinc-400">No tool calls.</p>}
           </div>
         </Panel>
-      </div>
 
       {s.filesChanged.length > 0 && (
         <Panel title={`Changed files (${s.filesChanged.length})`}>
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid gap-3 @2xl:grid-cols-2 @[90rem]:grid-cols-1">
             {groupFiles(s.filesChanged, s.cwd).map(([dir, files]) => (
               <div key={dir} className="min-w-0">
                 <div className="truncate font-mono text-xs text-zinc-400" title={dir}>
@@ -207,6 +206,7 @@ export function SessionOverview({ s }: { s: SessionSummary }) {
           </div>
         </Panel>
       )}
+      </div>
     </section>
   );
 }
