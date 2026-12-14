@@ -31,7 +31,7 @@ Open http://127.0.0.1:3737 and start working with Claude Code.
 
 - **Hooks:** `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`,
   `PostToolUseFailure`, `Notification`, `SubagentStop` and `Stop`. Each runs
-  `node ${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs` (see [`hooks/hooks.json`](hooks/hooks.json)).
+  `node` with `${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs` as its argument (see [`hooks/hooks.json`](hooks/hooks.json)).
 - **What it sends:** the hook payload that Claude Code passes on stdin, unchanged. It can
   contain your prompt, tool inputs and tool outputs.
 - **Where it sends it:** only to the dashboard on your own machine,
