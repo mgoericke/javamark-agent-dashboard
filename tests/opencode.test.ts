@@ -110,7 +110,14 @@ function v2Db(file: string) {
       content: [{ type: "text", text: "Started" }], metadata: { sessionID: V2_CHILD, status: "running" } },
     time: { created: at(5), completed: at(10) },
   }));
-  part.run("msg_a1", V2_ROOT, 3, "tool", "call_sh", at(11), at(11), JSON.stringify({
+  // the same file again, this time with an absolute path (write)
+  part.run("msg_a1", V2_ROOT, 3, "tool", "call_w2", at(4), at(5), JSON.stringify({
+    type: "tool", id: "call_w2", name: "write",
+    state: { status: "completed", input: { path: "/home/dev/oc-two/src/parse.ts", content: "b\n" },
+      content: [{ type: "text", text: "Wrote src/parse.ts" }], metadata: {} },
+    time: { created: at(4), completed: at(5) },
+  }));
+  part.run("msg_a1", V2_ROOT, 4, "tool", "call_sh", at(11), at(11), JSON.stringify({
     type: "tool", id: "call_sh", name: "shell",
     state: { status: "running", input: { command: "npm test" }, metadata: {} },
     time: { created: at(11) },
@@ -205,11 +212,14 @@ describe("OpenCode 2.x (session_message/session_part tables)", () => {
     expect(ofKind(s.events, "thinking").map((e) => e.text)).toEqual(["Plan the refactor"]);
     expect(ofKind(s.events, "assistant_message").map((e) => e.text)).toEqual(["Refactored."]);
     const calls = ofKind(s.events, "tool_call");
-    expect(calls.map((c) => c.name)).toEqual(["edit", "subagent", "grep", "shell"]);
+    expect(calls.map((c) => c.name)).toEqual(["edit", "write", "subagent", "grep", "shell"]);
     expect(calls.find((c) => c.name === "shell")!.output).toBeUndefined(); // still running
     expect(calls.find((c) => c.name === "grep")).toMatchObject({ isError: true, output: "no rg", agentId: V2_CHILD });
-    const [change] = ofKind(s.events, "file_change");
-    expect(change).toMatchObject({ path: "src/parse.ts", operation: "edit", linesAdded: 1 });
+    const changes = ofKind(s.events, "file_change");
+    expect(changes[0]).toMatchObject({ path: "/home/dev/oc-two/src/parse.ts", operation: "edit", linesAdded: 1 });
+    // relative (edit) and absolute (write) paths of the same file count as one file
+    expect(changes.map((c) => c.path)).toEqual(["/home/dev/oc-two/src/parse.ts", "/home/dev/oc-two/src/parse.ts"]);
+    expect(s.summary.filesChanged).toEqual(["/home/dev/oc-two/src/parse.ts"]);
     expect(ofKind(s.events, "subagent")[0]).toMatchObject({ subagentType: "explore", description: "Scan usages" });
     expect(s.summary.tokens.output).toBe(100);
     expect(s.summary.costUsd).toBeCloseTo(0.02);

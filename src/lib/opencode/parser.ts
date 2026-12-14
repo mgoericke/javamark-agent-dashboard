@@ -18,6 +18,7 @@
  * Token counts: OpenCode reports `input` without cache and `output` without reasoning,
  * so reasoning is added to `output` here (the schema counts thinking as part of output).
  */
+import path from "node:path";
 import {
   type FileChangeEvent,
   type FileOperation,
@@ -176,9 +177,18 @@ class Builder {
   costUsd = 0;
   hasCost = false;
   private readonly limit: number;
+  /** Working directory of each session, to make relative file paths absolute. */
+  readonly dirs = new Map<string, string>();
 
   constructor(opts: OcParseOptions) {
     this.limit = opts.textLimit ?? 32 * 1024;
+  }
+
+  /** One file, one path: OpenCode reports some paths relative to the session's directory. */
+  resolvePath(p: string, sessionId: string): string {
+    const dir = this.dirs.get(sessionId);
+    if (!dir || path.isAbsolute(p) || /^[A-Za-z]:[\\/]/.test(p)) return path.normalize(p);
+    return path.join(dir, p);
   }
 
   cap(e: SessionEvent, s: string): string {
@@ -233,7 +243,7 @@ class Builder {
     this.push(e);
   }
 
-  tool(base: Base, t: ToolCall) {
+  tool(base: Base, t: ToolCall, ownSessionId = base.sessionId) {
     const hit = { cut: false };
     const call: ToolCallEvent = {
       ...base,
@@ -279,7 +289,7 @@ class Builder {
           id: `${t.id}:file${i ? `:${i}` : ""}`,
           kind: "file_change",
           toolUseId: t.callId,
-          path: c.path,
+          path: this.resolvePath(c.path, ownSessionId),
           operation: c.operation,
           linesAdded: c.added,
           linesRemoved: c.removed,
@@ -446,7 +456,7 @@ function parseV1(b: Builder, rows: Extract<OcRows, { layout: "v1" }>, rootId: st
             metadata: isObj(state.metadata) ? state.metadata : {},
             start,
             end: num(st.end),
-          });
+          }, m.session_id);
           break;
         }
       }
@@ -485,7 +495,7 @@ function parseV2(b: Builder, rows: Extract<OcRows, { layout: "v2" }>, rootId: st
           metadata: {},
           start: created,
           end: num(time.completed),
-        });
+        }, m.session_id);
         break;
       }
       case "compaction":
@@ -522,7 +532,7 @@ function parseV2(b: Builder, rows: Extract<OcRows, { layout: "v2" }>, rootId: st
               metadata: isObj(state.metadata) ? state.metadata : {},
               start,
               end: num(it.completed),
-            });
+            }, m.session_id);
           }
         }
         break;
@@ -537,6 +547,11 @@ function parseV2(b: Builder, rows: Extract<OcRows, { layout: "v2" }>, rootId: st
 /** Builds one session (root plus its subagent sessions) from database rows. */
 export function buildOpenCodeSession(rootId: string, rows: OcRows, opts: OcParseOptions = {}) {
   const b = new Builder(opts);
+  const rootDir = rows.sessions.find((s) => s.id === rootId)?.directory ?? undefined;
+  for (const s of rows.sessions) {
+    const dir = s.directory ?? rootDir;
+    if (dir) b.dirs.set(s.id, dir);
+  }
   if (rows.layout === "v1") parseV1(b, rows, rootId);
   else parseV2(b, rows, rootId);
 
