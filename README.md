@@ -92,6 +92,16 @@ If npx ever keeps an old copy, clear its cache and run again:
 `rm -rf ~/.npm/_npx && npx github:mgoericke/javamark-agent-dashboard`.
 `--rebuild` forces a fresh build of the current copy.
 
+### Pin a version
+
+Every version bump on `main` gets a tag and a
+[GitHub release](https://github.com/mgoericke/javamark-agent-dashboard/releases)
+with notes. To run a fixed version instead of the latest commit, add the tag:
+
+```bash
+npx github:mgoericke/javamark-agent-dashboard#v0.5.0
+```
+
 ## The dashboard is built from named pieces
 
 - **Agent Flow:** an animated graph of the session: prompts, agent turns, tools grouped
