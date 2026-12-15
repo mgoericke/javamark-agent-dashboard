@@ -30,6 +30,8 @@ import {
   type ToolCallEvent,
 } from "../schema";
 
+import { ideFileChanges } from "./ide-tools";
+
 const SOURCE = "claude-code" as const;
 
 const FILE_TOOLS: Record<string, FileOperation> = {
@@ -380,6 +382,23 @@ export class TranscriptParser {
             }
           }
           this.push(change);
+        } else if (!call.isError) {
+          // Edits made through an IDE's MCP server (e.g. IntelliJ).
+          ideFileChanges(call.name, call.input, line.cwd).forEach((c, i) => {
+            const change: FileChangeEvent = {
+              ...base,
+              agentId: call.agentId,
+              id: `${call.toolUseId}:file${i ? `:${i}` : ""}`,
+              kind: "file_change",
+              toolUseId: call.toolUseId,
+              path: c.path,
+              operation: c.operation,
+              linesAdded: c.linesAdded,
+              linesRemoved: c.linesRemoved,
+            };
+            if (c.diff !== undefined) change.diff = this.cap(change, c.diff);
+            this.push(change);
+          });
         }
       }
       const ev = texts.length ? userTextEvent(base, lineId, texts.join("\n")) : undefined;

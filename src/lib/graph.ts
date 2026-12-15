@@ -7,6 +7,7 @@
 import type { SessionEvent, ToolCallEvent } from "./schema";
 import { detectLoops } from "./insights";
 import { classifyTestRun, type TestStatus } from "./test-runs";
+import { ideReadPath } from "./claude/ide-tools";
 
 export type FlowNodeKind = "prompt" | "agent" | "tool" | "subagent" | "file" | "turn";
 
@@ -77,6 +78,8 @@ const READ_TOOLS: Record<string, string[]> = {
 
 /** The file a call read, if it read exactly one file. Grep only counts when its path is a file. */
 export function readPath(e: ToolCallEvent, cwd?: string): string | undefined {
+  const ide = ideReadPath(e.name, e.input, cwd);
+  if (ide) return ide;
   const keys = READ_TOOLS[e.name];
   if (!keys || !e.input || typeof e.input !== "object") return undefined;
   const input = e.input as Record<string, unknown>;
