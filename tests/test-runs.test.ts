@@ -31,6 +31,9 @@ describe("detectTestCommand", () => {
     ["go test ./...", "go test"],
     ["cargo nextest run", "cargo nextest"],
     ["npm test 2>&1 | tail -20", "npm test"],
+    ["npm run e2e", "npm run e2e"],
+    ["pnpm run test:e2e -- --headed", "pnpm test:e2e"],
+    ["yarn e2e:ci", "yarn run e2e:ci"],
     ["bundle exec rspec spec/models", "rspec"],
   ])("%s → %s", (cmd, runner) => {
     expect(detectTestCommand(cmd)).toBe(runner);
@@ -145,6 +148,22 @@ describe("detectTestRuns", () => {
     ]);
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toMatchObject({ kind: "test-edited", eventId: "e2", runEventId: "t1", files: ["/p/tests/test_app.py"] });
+  });
+
+  it("does not warn when the agent reverts its own test change", () => {
+    const edit = (id: string, s: number, from: string, to: string): SessionEvent => ({
+      ...(change(id, s, "/p/tests/price.test.ts") as object),
+      diff: `@@ -12 +12 @@\n-${from}\n+${to}\n`,
+    }) as SessionEvent;
+    const { warnings } = detectTestRuns([
+      prompt("p", 0),
+      bash("t1", 1, "npx vitest run", RED, true),
+      edit("e1", 2, "  expect(x).toBe(10.71);", "  expect(x).toBe(10.9);"),
+      bash("t2", 3, "npx vitest run", RED, true),
+      edit("e2", 4, "  expect(x).toBe(10.9);", "  expect(x).toBe(10.71);"), // revert of e1
+      bash("t3", 5, "npx vitest run", GREEN),
+    ]);
+    expect(warnings.map((w) => [w.kind, w.eventId])).toEqual([["test-edited", "e1"]]);
   });
 
   it("works for OpenCode bash calls", () => {

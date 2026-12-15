@@ -61,7 +61,10 @@ const SHELL_TOOLS = new Set(["Bash", "bash", "shell"]);
 
 /** Runner patterns, matched against one command segment (env vars and wrappers stripped). */
 const RUNNERS: { re: RegExp; name: (m: RegExpMatchArray) => string }[] = [
-  { re: /^(npm|pnpm|yarn|bun)\s+(?:run\s+)?(test(?::[\w:-]+)?|t)(?:\s|$)/, name: (m) => `${m[1]} ${m[2]}` },
+  {
+    re: /^(npm|pnpm|yarn|bun)\s+(?:run\s+)?((?:test|e2e|spec|unit|integration|it|cypress|playwright)(?:[:-][\w:-]+)?|t)(?:\s|$)/,
+    name: (m) => `${m[1]}${m[2] === "t" || m[2].startsWith("test") ? " " : " run "}${m[2]}`,
+  },
   { re: /^(?:npx|pnpm\s+(?:exec|dlx)|yarn\s+(?:exec|dlx)|bunx|bun\s+x)\s+(vitest|jest|mocha|ava|playwright\s+test|cypress\s+run)\b/, name: (m) => m[1] },
   { re: /^(?:\.\/)?(?:node_modules\/\.bin\/)?(vitest|jest|mocha|ava)(?:\s|$)/, name: (m) => m[1] },
   { re: /^(?:yarn|pnpm|bun)\s+(vitest|jest|mocha)(?:\s|$)/, name: (m) => m[1] },
@@ -212,6 +215,31 @@ export function classifyTestRun(e: ToolCallEvent, sessionStart = 0): TestRun | u
   if (parsed.passed !== undefined) run.passed = parsed.passed;
   if (parsed.failed !== undefined) run.failed = parsed.failed;
   return run;
+}
+
+/** Added and removed lines of a unified diff. */
+function diffLines(diff: string): { added: string[]; removed: string[] } {
+  const added: string[] = [];
+  const removed: string[] = [];
+  for (const line of diff.split("\n")) {
+    if (line.startsWith("+++") || line.startsWith("---")) continue;
+    if (line.startsWith("+")) added.push(line.slice(1).trim());
+    else if (line.startsWith("-")) removed.push(line.slice(1).trim());
+  }
+  const norm = (a: string[]) => a.filter(Boolean).sort().join("\n");
+  return { added: [norm(added)], removed: [norm(removed)] };
+}
+
+/** True if `change` undoes an earlier change to the same file (its diff is the mirror image). */
+export function isRevert(change: FileChangeEvent, earlier: FileChangeEvent[]): boolean {
+  if (!change.diff) return false;
+  const now = diffLines(change.diff);
+  if (!now.added[0] && !now.removed[0]) return false;
+  return earlier.some((e) => {
+    if (e.path !== change.path || !e.diff) return false;
+    const before = diffLines(e.diff);
+    return before.added[0] === now.removed[0] && before.removed[0] === now.added[0];
+  });
 }
 
 /** Paths that look like test code. */
@@ -371,12 +399,15 @@ export function detectTestRuns(events: SessionEvent[]): TestInsights {
     }
   });
   steps.sort((a, b) => a.t - b.t || a.order - b.order);
+  const seen: FileChangeEvent[] = [];
   for (const s of steps) {
     if (s.run) {
       flushEdits();
       failed = s.run.status === "fail" ? s.run : undefined;
-    } else if (s.change && failed && isTestFile(s.change.path)) {
-      edits.push(s.change);
+    } else if (s.change) {
+      // Undoing its own earlier test change is not bending the test.
+      if (failed && isTestFile(s.change.path) && !isRevert(s.change, seen)) edits.push(s.change);
+      seen.push(s.change);
     }
   }
   flushEdits();
