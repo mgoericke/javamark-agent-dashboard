@@ -133,7 +133,7 @@ async function Detail({ searchParams }: { searchParams: SearchParams }) {
               <span className="text-xs font-normal text-zinc-400">
                 <span className="text-sky-300">❯ Prompt</span> → <span className="text-violet-300">✦ Agent</span> →{" "}
                 <span className="text-amber-300">⚙ Tools</span> / <span className="text-pink-300">⑂ Subagents</span> →{" "}
-                <span className="text-emerald-300">▤ Files</span> · <span className="text-orange-300">↻ possible loop</span> ·{" "}
+                <span className="text-emerald-300">▤ Files</span> (<span className="text-zinc-300">▢ ⇢ read</span>) · <span className="text-orange-300">↻ possible loop</span> ·{" "}
                 <span className="text-emerald-300">●</span>/<span className="text-red-300">●</span> tests green/red · click a node for
                 details
               </span>

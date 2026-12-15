@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { buildSession } from "@/lib/claude/parser";
 import { buildFlowGraph, flowNodeEvents, layoutFlow } from "@/lib/graph";
 import { nodeDetails } from "@/lib/node-details";
+import type { SessionEvent } from "@/lib/schema";
 
 const fixture = (n: string) => readFileSync(path.join(__dirname, "fixtures", n), "utf8");
 const session = buildSession("sess-basic", fixture("basic-session.jsonl"), [
@@ -59,8 +60,9 @@ describe("flowNodeEvents / nodeDetails", () => {
 
   it("returns highlighted diffs and token sums", async () => {
     const file = await nodeDetails(session.events, "file:/tmp/demo/hello.ts", "/tmp/demo");
-    expect(file?.events[0]).toMatchObject({ kind: "file_change" });
-    expect((file?.events[0] as { diffHtml?: string }).diffHtml).toContain("shiki");
+    const change = file?.events.find((e) => e.kind === "file_change");
+    expect(change).toBeDefined();
+    expect((change as { diffHtml?: string }).diffHtml).toContain("shiki");
     const agent = await nodeDetails(session.events, "agent:1", "/tmp/demo");
     expect(agent?.tokens?.output).toBeGreaterThan(0);
     expect(await nodeDetails(session.events, "nope")).toBeUndefined();
@@ -81,5 +83,43 @@ describe("layoutFlow", () => {
   it("makes collapsed graphs shorter", () => {
     const height = (g: typeof graph) => Math.max(...g.nodes.filter((n) => n.kind !== "file").map((n) => n.y));
     expect(height(layoutFlow(graph, new Set([0, 1])))).toBeLessThan(height(graph));
+  });
+});
+
+describe("file reads", () => {
+  const T0 = Date.parse("2026-01-01T10:00:00.000Z");
+  const at = (sec: number) => new Date(T0 + sec * 1000).toISOString();
+  const base = (id: string, sec: number) => ({ id, sessionId: "s", timestamp: at(sec), source: "claude-code" as const });
+  const call = (id: string, sec: number, name: string, input: unknown, isError = false): SessionEvent =>
+    ({ ...base(id, sec), kind: "tool_call", toolUseId: id, name, input, output: "x", isError }) as SessionEvent;
+  const events: SessionEvent[] = [
+    { ...base("p", 0), kind: "user_prompt", text: "fix" },
+    call("r1", 1, "Read", { file_path: "/w/src/a.ts" }),
+    call("r2", 2, "read", { filePath: "src/b.ts" }),
+    call("g1", 3, "Grep", { pattern: "x", path: "/w/src" }),
+    call("g2", 4, "Grep", { pattern: "x", path: "/w/src/c.ts" }),
+    call("r3", 5, "Read", { file_path: "/w/missing.ts" }, true),
+    call("e1", 6, "Edit", { file_path: "/w/src/a.ts" }),
+    { ...base("e1:f", 6), kind: "file_change", toolUseId: "e1", path: "/w/src/a.ts", operation: "edit" },
+  ];
+  const g = buildFlowGraph(events, "/w");
+
+  it("draws dashed read edges from the reading tool to the file", () => {
+    const reads = g.edges.filter((e) => e.kind === "read").map((e) => `${e.source} ${e.target}`);
+    expect(reads.sort()).toEqual(["tool:0:Grep file:/w/src/c.ts", "tool:0:Read file:/w/src/a.ts", "tool:0:read file:/w/src/b.ts"]);
+    expect(g.nodes.some((n) => n.id === "file:/w/src")).toBe(false); // Grep on a directory
+    expect(g.nodes.some((n) => n.id === "file:/w/missing.ts")).toBe(false); // failed read
+  });
+
+  it("marks when a read file is changed", () => {
+    expect(g.nodes.find((n) => n.id === "file:/w/src/a.ts")?.changedAt).toBe(6000);
+    expect(g.nodes.find((n) => n.id === "file:/w/src/b.ts")?.changedAt).toBeUndefined();
+    expect(g.edges.some((e) => e.source === "tool:0:Edit" && e.target === "file:/w/src/a.ts" && !e.kind)).toBe(true);
+  });
+
+  it("keeps read edges apart from change edges when a turn is collapsed", () => {
+    const collapsed = layoutFlow(g, new Set([0]));
+    const toA = collapsed.edges.filter((e) => e.source === "turn:0" && e.target === "file:/w/src/a.ts");
+    expect(toA.map((e) => e.kind ?? "change").sort()).toEqual(["change", "read"]);
   });
 });

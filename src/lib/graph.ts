@@ -4,7 +4,7 @@
  * session start) so the UI can replay the build-up. `layoutFlow` assigns positions
  * and can collapse whole turns into one summary node to keep long sessions compact.
  */
-import type { SessionEvent } from "./schema";
+import type { SessionEvent, ToolCallEvent } from "./schema";
 import { detectLoops } from "./insights";
 import { classifyTestRun, type TestStatus } from "./test-runs";
 
@@ -31,6 +31,8 @@ export interface FlowNode {
   loopAt?: number;
   /** Test runs in this node (the "Tests" node), with the time their result was known. */
   tests?: { at: number; status: TestStatus }[];
+  /** File nodes: first time the file was changed (undefined = only read so far). */
+  changedAt?: number;
 }
 
 export interface FlowEdge {
@@ -38,7 +40,11 @@ export interface FlowEdge {
   source: string;
   target: string;
   appearAt: number;
+  /** "read": a tool read the file (drawn dashed); default: data flow / change. */
+  kind?: "read";
 }
+
+const edgeId = (source: string, target: string, kind?: "read") => `${source}${kind === "read" ? "~>" : "->"}${target}`;
 
 export interface FlowGraph {
   nodes: FlowNode[];
@@ -59,6 +65,28 @@ const ROW = 74;
 export const TESTS_LABEL = "Tests";
 
 const SUBAGENT_TOOLS = new Set(["Task", "Agent", "task", "subagent"]);
+
+/** Tools that read one file, and the input keys that name it (Claude Code and OpenCode). */
+const READ_TOOLS: Record<string, string[]> = {
+  Read: ["file_path"],
+  read: ["filePath", "file_path", "path"],
+  NotebookRead: ["notebook_path"],
+  Grep: ["path"],
+  grep: ["path"],
+};
+
+/** The file a call read, if it read exactly one file. Grep only counts when its path is a file. */
+export function readPath(e: ToolCallEvent, cwd?: string): string | undefined {
+  const keys = READ_TOOLS[e.name];
+  if (!keys || !e.input || typeof e.input !== "object") return undefined;
+  const input = e.input as Record<string, unknown>;
+  const raw = keys.map((k) => input[k]).find((v): v is string => typeof v === "string" && v.length > 0);
+  if (!raw) return undefined;
+  // Grep searches directories too; only a path whose last segment has an extension is taken as a file.
+  if (/^grep$/i.test(e.name) && !/\.[\w-]+$/.test(raw.split("/").at(-1) ?? "")) return undefined;
+  if (raw.startsWith("/") || /^[A-Za-z]:[\\/]/.test(raw) || !cwd) return raw;
+  return `${cwd.replace(/\/$/, "")}/${raw.replace(/^\.\//, "")}`;
+}
 
 function shortPath(p: string, cwd?: string): string {
   const rel = cwd && p.startsWith(cwd + "/") ? p.slice(cwd.length + 1) : p;
@@ -155,9 +183,9 @@ export function layoutFlow(graph: FlowGraph, collapsed: ReadonlySet<number> = ne
     const source = rep.get(e.source) ?? e.source;
     const target = rep.get(e.target) ?? e.target;
     if (source === target) continue;
-    const id = `${source}->${target}`;
+    const id = edgeId(source, target, e.kind);
     const prev = edges.get(id);
-    if (!prev || e.appearAt < prev.appearAt) edges.set(id, { id, source, target, appearAt: e.appearAt });
+    if (!prev || e.appearAt < prev.appearAt) edges.set(id, { id, source, target, appearAt: e.appearAt, ...(e.kind && { kind: e.kind }) });
   }
 
   let fileY = 0;
@@ -192,9 +220,22 @@ function buildFlow(events: SessionEvent[], cwd?: string) {
     nodes.set(node.id, node);
     return node;
   };
-  const addEdge = (source: string, target: string, t: number) => {
-    const id = `${source}->${target}`;
-    if (!edges.has(id)) edges.set(id, { id, source, target, appearAt: t });
+  const addEdge = (source: string, target: string, t: number, kind?: "read") => {
+    const id = edgeId(source, target, kind);
+    if (!edges.has(id)) edges.set(id, { id, source, target, appearAt: t, ...(kind && { kind }) });
+  };
+  const fileNode = (path: string, t: number) => {
+    const id = `file:${path}`;
+    return nodes.get(id) ?? addNode({ id, kind: "file", label: shortPath(path, cwd), sublabel: path, appearAt: t });
+  };
+  /** A tool that read a file: dashed edge from the tool node to the file. */
+  const addRead = (from: FlowNode, e: ToolCallEvent, t: number) => {
+    const path = readPath(e, cwd);
+    if (!path || e.isError) return;
+    const file = fileNode(path, t);
+    file.hits.push(t);
+    member(file.id, e);
+    addEdge(from.id, file.id, t, "read");
   };
 
   let turn = -1;
@@ -273,6 +314,7 @@ function buildFlow(events: SessionEvent[], cwd?: string) {
         toolNodeByCall.set(e.toolUseId, node);
         member(node.id, e);
         addEdge(a.id, node.id, t);
+        addRead(node, e, t);
         continue;
       }
     } else {
@@ -297,6 +339,7 @@ function buildFlow(events: SessionEvent[], cwd?: string) {
         toolNodeByCall.set(e.toolUseId, node);
         member(node.id, e);
         addEdge(sub.id, node.id, t);
+        addRead(node, e, t);
         continue;
       }
       if (sub && e.kind === "assistant_message") sub.hits.push(t);
@@ -307,9 +350,8 @@ function buildFlow(events: SessionEvent[], cwd?: string) {
 
     if (e.kind === "file_change") {
       const from = toolNodeByCall.get(e.toolUseId);
-      const id = `file:${e.path}`;
-      const node =
-        nodes.get(id) ?? addNode({ id, kind: "file", label: shortPath(e.path, cwd), sublabel: e.path, appearAt: t });
+      const node = fileNode(e.path, t);
+      node.changedAt ??= t;
       node.hits.push(t);
       member(node.id, e);
       if (from) addEdge(from.id, node.id, t);

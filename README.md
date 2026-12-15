@@ -106,7 +106,9 @@ npx github:mgoericke/javamark-agent-dashboard#v0.5.0
 
 - **Agent Flow:** an animated graph of the session: prompts, agent turns, tools grouped
   per turn (with call counts and failures), subagents as their own branches, and the
-  files they touched. Tools that ran the same call in circles get an orange
+  files they touched: a solid arrow when a tool changed a file, a dashed arrow to a
+  quieter, dashed file node when it only read it (`Read`, or `Grep` on a single file).
+  Tools that ran the same call in circles get an orange
   **↻ possible loop** marker. Test runs get their own **Tests** node with a green or
   red marker for the last run (it changes as the replay moves on).
 - **Agent Replay:** play the session back at 1–8×, pause, scrub or step turn by turn

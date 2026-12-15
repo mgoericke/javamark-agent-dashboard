@@ -37,6 +37,8 @@ type NodeData = Record<string, unknown> &
     testStatus?: "pass" | "fail" | "unknown";
     testRuns: number;
     testFails: number;
+    /** File node that has only been read (not changed) by the replay cursor. */
+    readOnly: boolean;
   };
 type FlowRFNode = Node<NodeData, "agentNode">;
 
@@ -49,6 +51,9 @@ export const KIND_STYLE: Record<FlowNodeKind, { ring: string; bg: string; text: 
   turn: { ring: "border-zinc-600 border-dashed", bg: "bg-zinc-900/80", text: "text-zinc-200", icon: "⊞", glow: "rgba(167,139,250,.45)", dot: "bg-zinc-500" },
 };
 
+/** A file that was only read so far: quieter than a changed one. */
+const READ_FILE_STYLE = { ...KIND_STYLE.file, ring: "border-zinc-600 border-dashed", bg: "bg-zinc-900/70", text: "text-zinc-300", icon: "▢" };
+
 /** Node actions come from context so node objects stay plain, cacheable data. */
 const NodeActions = createContext<{ pick: (n: FlowNode) => void; toggleTurn: (turn: number) => void }>({
   pick: () => {},
@@ -56,7 +61,7 @@ const NodeActions = createContext<{ pick: (n: FlowNode) => void; toggleTurn: (tu
 });
 
 const AgentNode = memo(function AgentNode({ data }: NodeProps<FlowRFNode>) {
-  const st = KIND_STYLE[data.kind];
+  const st = data.readOnly ? READ_FILE_STYLE : KIND_STYLE[data.kind];
   const actions = use(NodeActions);
   const name = `${KIND_TITLE[data.kind]}: ${data.kind === "file" ? (data.sublabel ?? data.label) : data.label}`;
   return (
@@ -388,7 +393,7 @@ function HelpPopover({ onClose }: { onClose: () => void }) {
                   agent: "the model working on it",
                   tool: "tool calls, grouped by tool",
                   subagent: "a delegated subagent",
-                  file: "files read or changed",
+                  file: "files changed (solid) or only read (dashed ▢)",
                   turn: "a collapsed turn, click to expand",
                 }[k]
               }
@@ -541,7 +546,8 @@ export function FlowReplay({ graph: rawGraph, sessionId }: { graph: FlowGraph; s
       const lastRun = runs.at(-1)?.status;
       const testStatus = lastRun === "fail" || lastRun === "pass" || lastRun === "unknown" ? lastRun : undefined;
       const testFails = runs.filter((r) => r.status === "fail").length;
-      const key = `${visible}|${active}|${count}|${isPicked}|${wow}|${canCollapse}|${looping}|${runs.length}|${testStatus}`;
+      const readOnly = n.kind === "file" && !(n.changedAt !== undefined && n.changedAt <= cursor);
+      const key = `${visible}|${active}|${count}|${isPicked}|${wow}|${canCollapse}|${looping}|${runs.length}|${testStatus}|${readOnly}`;
       const hit = cache.get(n.id);
       if (hit && hit.src === n && hit.key === key) return hit.node;
       const node: FlowRFNode = {
@@ -560,6 +566,7 @@ export function FlowReplay({ graph: rawGraph, sessionId }: { graph: FlowGraph; s
           testStatus,
           testRuns: runs.length,
           testFails,
+          readOnly,
         },
         draggable: false,
         selectable: false,
@@ -728,7 +735,12 @@ export function FlowReplay({ graph: rawGraph, sessionId }: { graph: FlowGraph; s
         target: e.target,
         animated: active.has(e.target),
         markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14, color: active.has(e.target) ? "#a78bfa" : "#52525b" },
-        style: { stroke: active.has(e.target) ? "#a78bfa" : "#3f3f46", strokeWidth: active.has(e.target) ? 2 : 1.25 },
+        style: {
+          stroke: active.has(e.target) ? "#a78bfa" : e.kind === "read" ? "#52525b" : "#3f3f46",
+          strokeWidth: active.has(e.target) ? 2 : 1.25,
+          // Reads are dashed, changes solid.
+          ...(e.kind === "read" && { strokeDasharray: "4 4" }),
+        },
       }));
   }, [graph.edges, nodes, cursor]);
 
