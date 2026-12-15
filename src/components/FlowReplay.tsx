@@ -31,6 +31,8 @@ type NodeData = Record<string, unknown> &
     picked: boolean;
     wow: boolean;
     canCollapse: boolean;
+    /** The node's possible loop has happened by the replay cursor. */
+    looping: boolean;
   };
 type FlowRFNode = Node<NodeData, "agentNode">;
 
@@ -82,7 +84,7 @@ const AgentNode = memo(function AgentNode({ data }: NodeProps<FlowRFNode>) {
               actions.pick(data);
             }
           }}
-          className={`w-56 cursor-pointer rounded-xl border ${st.ring} ${st.bg} px-3 py-2 backdrop-blur transition-[outline] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300 ${
+          className={`w-56 cursor-pointer rounded-xl border ${data.looping ? "border-orange-400/80 ring-1 ring-orange-400/40" : st.ring} ${st.bg} px-3 py-2 backdrop-blur transition-[outline] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300 ${
             data.picked ? "outline outline-2 outline-offset-2 outline-white/80" : "hover:outline hover:outline-1 hover:outline-white/30"
           }`}
           title={data.sublabel ?? data.label}
@@ -125,6 +127,14 @@ const AgentNode = memo(function AgentNode({ data }: NodeProps<FlowRFNode>) {
             )}
           </div>
           {data.sublabel && data.kind !== "file" && <div className="mt-0.5 truncate text-[11px] text-zinc-300">{data.sublabel}</div>}
+          {data.looping && (
+            <div
+              className="mt-1 flex items-center gap-1 text-[11px] font-medium text-orange-300"
+              title={`Possible loop: the same call with the same input ran ${data.loop}× without a file change in between`}
+            >
+              <span aria-hidden>↻</span> possible loop · {data.loop}× same input
+            </div>
+          )}
           <Handle type="source" position={Position.Right} className="!h-1.5 !w-1.5 !border-0 !bg-zinc-500" />
         </motion.div>
       )}
@@ -512,7 +522,8 @@ export function FlowReplay({ graph: rawGraph, sessionId }: { graph: FlowGraph; s
       const visible = n.appearAt <= cursor;
       const isPicked = n.id === picked;
       const canCollapse = n.kind === "prompt" && n.turn !== undefined && !replaying;
-      const key = `${visible}|${active}|${count}|${isPicked}|${wow}|${canCollapse}`;
+      const looping = n.loop !== undefined && cursor >= (n.loopAt ?? 0);
+      const key = `${visible}|${active}|${count}|${isPicked}|${wow}|${canCollapse}|${looping}`;
       const hit = cache.get(n.id);
       if (hit && hit.src === n && hit.key === key) return hit.node;
       const node: FlowRFNode = {
@@ -527,6 +538,7 @@ export function FlowReplay({ graph: rawGraph, sessionId }: { graph: FlowGraph; s
           picked: isPicked,
           wow,
           canCollapse,
+          looping,
         },
         draggable: false,
         selectable: false,

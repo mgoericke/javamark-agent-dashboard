@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-export type TimelineFilterKind = "all" | "prompt" | "agent" | "tool" | "file" | "errors";
+export type TimelineFilterKind = "all" | "prompt" | "agent" | "tool" | "file" | "errors" | "loops" | "idle";
 
 const CHIPS: { key: TimelineFilterKind; label: string; dot?: string }[] = [
   { key: "all", label: "All" },
@@ -11,20 +11,30 @@ const CHIPS: { key: TimelineFilterKind; label: string; dot?: string }[] = [
   { key: "tool", label: "Tool calls", dot: "bg-amber-400" },
   { key: "file", label: "File changes", dot: "bg-emerald-400" },
   { key: "errors", label: "Failed", dot: "bg-red-400" },
+  { key: "loops", label: "Possible loops", dot: "bg-orange-400" },
+  { key: "idle", label: "Idle", dot: "bg-zinc-400" },
 ];
+
+/** URL hashes that preselect a filter (links from the Agent Ledger). */
+const HASH_FILTER: Record<string, TimelineFilterKind> = {
+  "#timeline-errors": "errors",
+  "#timeline-loops": "loops",
+  "#timeline-idle": "idle",
+};
 
 /**
  * Filter chips for the server-rendered timeline. Rows carry data-kind / data-error;
  * the filter only toggles a data attribute, CSS does the hiding (see globals.css).
- * "#timeline-errors" in the URL selects the error filter.
+ * "#timeline-errors", "#timeline-loops" and "#timeline-idle" in the URL select a filter.
  */
 export function TimelineFilter({ counts, children }: { counts: Record<TimelineFilterKind, number>; children: React.ReactNode }) {
   const [filter, setFilter] = useState<TimelineFilterKind>("all");
 
   useEffect(() => {
     const fromHash = () => {
-      if (window.location.hash === "#timeline-errors") {
-        setFilter("errors");
+      const preset = HASH_FILTER[window.location.hash];
+      if (preset) {
+        setFilter(preset);
         document.getElementById("timeline")?.scrollIntoView({ behavior: "smooth", block: "start" });
       }
     };
@@ -35,6 +45,8 @@ export function TimelineFilter({ counts, children }: { counts: Record<TimelineFi
 
   return (
     <div id="timeline" className="scroll-mt-4">
+      <span id="timeline-loops" />
+      <span id="timeline-idle" />
       <div id="timeline-errors" className="sticky top-0 z-10 -mx-2 mb-3 flex flex-wrap items-center gap-1.5 bg-zinc-950/90 px-2 py-2 backdrop-blur">
         <h3 className="mr-2 text-sm font-semibold text-zinc-200">Agent Timeline</h3>
         {CHIPS.filter((c) => c.key === "all" || counts[c.key] > 0).map((c) => (

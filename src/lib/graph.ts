@@ -5,6 +5,7 @@
  * and can collapse whole turns into one summary node to keep long sessions compact.
  */
 import type { SessionEvent } from "./schema";
+import { detectLoops } from "./insights";
 
 export type FlowNodeKind = "prompt" | "agent" | "tool" | "subagent" | "file" | "turn";
 
@@ -23,6 +24,10 @@ export interface FlowNode {
   turn?: number;
   /** Node this one hangs off (agent → prompt, tool → agent or subagent). */
   parent?: string;
+  /** Possible loop: longest run of identical calls (same tool, same input) in this node. */
+  loop?: number;
+  /** Ms since session start when that run reached the loop threshold. */
+  loopAt?: number;
 }
 
 export interface FlowEdge {
@@ -92,6 +97,10 @@ export function layoutFlow(graph: FlowGraph, collapsed: ReadonlySet<number> = ne
     sum.appearAt = Math.min(sum.appearAt, n.appearAt);
     sum.hits.push(...n.hits);
     sum.errors += n.errors;
+    if (n.loop) {
+      sum.loop = Math.max(sum.loop ?? 0, n.loop);
+      sum.loopAt = Math.min(sum.loopAt ?? Infinity, n.loopAt ?? n.appearAt);
+    }
     rep.set(n.id, sum.id);
   }
 
@@ -287,6 +296,12 @@ function buildFlow(events: SessionEvent[], cwd?: string) {
     }
   }
 
+  for (const loop of detectLoops(events)) {
+    const n = toolNodeByCall.get(loop.toolUseIds[0]);
+    if (!n) continue;
+    n.loop = Math.max(n.loop ?? 0, loop.count);
+    n.loopAt = Math.min(n.loopAt ?? Infinity, loop.detectedAt);
+  }
   for (const n of nodes.values()) {
     if (n.kind === "agent") n.sublabel = `${n.hits.length} repl${n.hits.length === 1 ? "y" : "ies"}`;
   }

@@ -99,6 +99,17 @@ function session({ id, cwd, title, start, branch = "main" }) {
       wait(2);
       return api;
     },
+    /** A pause with nothing happening (the user is away, or the model hangs). */
+    idle(s) {
+      wait(s);
+      return api;
+    },
+    /** Esc in Claude Code. */
+    interrupt() {
+      lines.push({ type: "user", uuid: uid("u"), ...base(), message: { role: "user", content: [{ type: "text", text: "[Request interrupted by user]" }] } });
+      wait(1);
+      return api;
+    },
     save() {
       const dir = path.join(out, cwd.replace(/[/.]/g, "-"));
       mkdirSync(dir, { recursive: true });
@@ -256,6 +267,25 @@ session({ id: "a3c9e5b1-7d2f-4a86-9e4b-5f1a8c2d6e30", cwd: "/home/dev/blog-engin
   .write("src/routes/feed.ts", "export async function feed(req, res) {\n  const posts = await latestPosts(20);\n  res.type(\"application/rss+xml\").send(renderRss(posts));\n}\n")
   .bash("npm test -- feed", "✓ serves a valid RSS 2.0 feed", { secs: 4 })
   .say("The feed is live at /feed.xml with the 20 newest posts.")
+  .save();
+
+// 4) A session that went in circles (Agent Health: possible loop, idle gaps, interrupted).
+const BUILD_ERROR = "src/load.ts(14,7): error TS2322: Type 'string | undefined' is not assignable to type 'string'.";
+session({ id: "b7e4c1d9-2a6f-4b38-8c5e-9d1f3a7b2e46", cwd: "/home/dev/data-pipeline", title: "Fix the failing CI build", start: "2026-12-04T16:00:00Z", branch: "fix/ci" })
+  .prompt("CI is red since this morning. Make the build pass.")
+  .bash("npm run build", BUILD_ERROR, { secs: 9, error: true })
+  .read("src/load.ts")
+  .bash("npm run build", BUILD_ERROR, { secs: 9, error: true })
+  .tool("Grep", { pattern: "process.env.BUCKET", path: "src" }, "src/load.ts:14", { secs: 0.4 })
+  .bash("npm run build", BUILD_ERROR, { secs: 9, error: true })
+  .say("The build still fails on the same type error. Do you want me to make BUCKET required or fall back to a default?")
+  .idle(11 * 60)
+  .prompt("Fall back to \"imports\" and run the e2e suite.")
+  .edit("src/load.ts", 14, ["const bucket: string = process.env.BUCKET;"], ["const bucket: string = process.env.BUCKET ?? \"imports\";"])
+  .bash("npm run build", "Build succeeded", { secs: 8 })
+  .bash("npm run e2e", "Running 42 e2e tests…", { secs: 260 })
+  .idle(150)
+  .interrupt()
   .save();
 
 console.log(`Demo transcripts written to ${out}`);

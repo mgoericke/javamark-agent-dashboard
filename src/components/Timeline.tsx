@@ -4,6 +4,30 @@ import { DiffView } from "./DiffView";
 import { FullText } from "./FullText";
 import { clipText, fullTextRef } from "@/lib/fulltext-ref";
 import { ShowInGraph, TimelineFilter, type TimelineFilterKind } from "./TimelineFilter";
+import type { IdleGap, LoopGroup, SessionInsights } from "@/lib/insights";
+import { EndBadge } from "./SessionEnd";
+
+const IDLE_LABEL: Record<IdleGap["kind"], string> = {
+  user: "waiting for the user",
+  model: "no activity from the agent",
+  tool: "tool running",
+};
+
+function IdleRow({ gap }: { gap: IdleGap }) {
+  return (
+    <li data-row data-idle className="relative py-1.5">
+      <span className="absolute -left-[27px] top-1/2 h-1.5 w-1.5 -translate-y-1/2 rounded-full bg-zinc-500 ring-4 ring-zinc-950" />
+      <div
+        className="flex items-center gap-2 rounded-md border border-dashed border-zinc-700 bg-zinc-900/40 px-2.5 py-1 text-xs text-zinc-300"
+        title={`${gap.start} → ${gap.end}`}
+      >
+        <span aria-hidden>⏸</span>
+        <span className="font-mono font-semibold text-zinc-100">{formatDuration(gap.durationMs)}</span>
+        <span>idle · {IDLE_LABEL[gap.kind]}</span>
+      </div>
+    </li>
+  );
+}
 
 const STYLE: Record<string, { label: string; dot: string; text: string }> = {
   session_start: { label: "Start", dot: "bg-zinc-500", text: "text-zinc-400" },
@@ -16,7 +40,12 @@ const STYLE: Record<string, { label: string; dot: string; text: string }> = {
   system: { label: "System", dot: "bg-zinc-600", text: "text-zinc-400" },
 };
 
-function Body({ e, cwd, sessionId }: { e: SessionEvent; cwd?: string; sessionId: string }) {
+interface RowMarks {
+  loop?: { group: LoopGroup; index: number };
+  slow?: IdleGap;
+}
+
+function Body({ e, cwd, sessionId, marks = {} }: { e: SessionEvent; cwd?: string; sessionId: string; marks?: RowMarks }) {
   switch (e.kind) {
     case "session_start":
       return <span className="font-mono text-xs text-zinc-400">{e.cwd && shortPath(e.cwd)} {e.gitBranch && `· ${e.gitBranch}`}</span>;
@@ -40,6 +69,19 @@ function Body({ e, cwd, sessionId }: { e: SessionEvent; cwd?: string; sessionId:
             <span className="font-mono font-semibold text-amber-200">{e.name}</span>
             <span className="truncate font-mono text-xs text-zinc-400">{shortPath(toolInputSummary(e.input), cwd).slice(0, 160)}</span>
             <span className="ml-auto shrink-0 font-mono text-xs text-zinc-400">
+              {marks.loop && (
+                <span
+                  className="mr-2 rounded bg-orange-500/15 px-1.5 py-0.5 text-orange-300"
+                  title={`Possible loop: call ${marks.loop.index + 1} of ${marks.loop.group.count} with the same input and no file change in between`}
+                >
+                  ↻ loop {marks.loop.index + 1}/{marks.loop.group.count}
+                </span>
+              )}
+              {marks.slow && (
+                <span className="mr-2 rounded bg-zinc-700/50 px-1.5 py-0.5 text-zinc-200" title="This call ran unusually long">
+                  ⏸ long-running
+                </span>
+              )}
               {e.isError && <span className="mr-2 rounded bg-red-500/15 px-1.5 py-0.5 text-red-300">failed</span>}
               {e.output === undefined ? "running…" : formatDuration(e.durationMs)}
             </span>
@@ -92,6 +134,9 @@ function Body({ e, cwd, sessionId }: { e: SessionEvent; cwd?: string; sessionId:
         </span>
       );
     case "system":
+      if (e.subtype === "interrupted") {
+        return <span className="text-xs font-medium text-rose-300">Interrupted by the user</span>;
+      }
       return (
         <span className="text-xs text-zinc-400">
           {e.subtype}
@@ -119,15 +164,31 @@ export function Timeline({
   events,
   cwd,
   eventNodes = {},
+  insights,
 }: {
   sessionId: string;
   events: SessionEvent[];
   cwd?: string;
   eventNodes?: Record<string, string>;
+  insights?: SessionInsights;
 }) {
+  const loopOf = new Map<string, { group: LoopGroup; index: number }>();
+  for (const group of insights?.loops ?? []) group.eventIds.forEach((id, index) => loopOf.set(id, { group, index }));
+  const gapBefore = new Map<string, IdleGap>();
+  const slow = new Map<string, IdleGap>();
+  for (const g of insights?.gaps ?? []) (g.kind === "tool" ? slow : gapBefore).set(g.beforeEventId, g);
   const visible = events.filter((e) => e.kind !== "token_usage");
   const start = visible.length ? Date.parse(visible[0].timestamp) : 0;
-  const counts: Record<TimelineFilterKind, number> = { all: visible.length, prompt: 0, agent: 0, tool: 0, file: 0, errors: 0 };
+  const counts: Record<TimelineFilterKind, number> = {
+    all: visible.length,
+    prompt: 0,
+    agent: 0,
+    tool: 0,
+    file: 0,
+    errors: 0,
+    loops: loopOf.size,
+    idle: insights?.gaps.length ?? 0,
+  };
   for (const e of visible) {
     const k = filterKind(e);
     if (k) counts[k]++;
@@ -140,7 +201,10 @@ export function Timeline({
         {visible.map((e) => {
           const st = STYLE[e.kind];
           const header = e.kind === "user_prompt" && !e.agentId ? ++turn : undefined;
+          const marks: RowMarks = { loop: loopOf.get(e.id), slow: slow.get(e.id) };
+          const gap = gapBefore.get(e.id);
           return [
+            gap && <IdleRow key={`idle-${e.id}`} gap={gap} />,
             header !== undefined && (
               <li key={`turn-${header}`} data-turn-header className="-ml-6 pb-1 pt-4 first:pt-0">
                 <span className="rounded bg-zinc-900 px-2 py-0.5 text-xs font-semibold text-zinc-300">Turn {header}</span>
@@ -152,6 +216,8 @@ export function Timeline({
               data-row
               data-kind={filterKind(e) ?? "other"}
               data-error={e.kind === "tool_call" && e.isError ? "" : undefined}
+              data-loop={marks.loop ? "" : undefined}
+              data-idle={marks.slow ? "" : undefined}
               className="group/row relative scroll-mt-16 py-2 transition-colors"
             >
               <span className={`absolute -left-[29px] top-3.5 h-2.5 w-2.5 rounded-full ring-4 ring-zinc-950 ${st.dot}`} />
@@ -171,13 +237,23 @@ export function Timeline({
                       {e.agentId}
                     </span>
                   )}
-                  <Body e={e} cwd={cwd} sessionId={sessionId} />
+                  <Body e={e} cwd={cwd} sessionId={sessionId} marks={marks} />
                 </div>
                 {eventNodes[e.id] && <ShowInGraph eventId={e.id} />}
               </div>
             </li>,
           ];
         })}
+        {insights && insights.end.status !== "unknown" && (
+          <li data-row data-kind="end" className="relative pt-4">
+            <span className="absolute -left-[29px] top-[22px] h-2.5 w-2.5 rounded-full bg-zinc-300 ring-4 ring-zinc-950" />
+            <div className="flex items-baseline gap-3 text-sm">
+              <span className="w-16 shrink-0 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">End</span>
+              <EndBadge end={insights.end} />
+              {insights.end.detail && <span className="text-xs text-zinc-400">{insights.end.detail}</span>}
+            </div>
+          </li>
+        )}
       </ol>
     </TimelineFilter>
   );

@@ -14,6 +14,7 @@
  * - Timestamps are not strictly monotonic in file order, so events are sorted.
  * - `isMeta` user lines are injected context, not something the user typed.
  */
+import { INTERRUPT_TEXT } from "../insights";
 import {
   addUsage,
   emptyUsage,
@@ -499,6 +500,8 @@ function userTextEvent(
   if (!text) return undefined;
   const m = MACHINE_ENVELOPES.exec(text);
   if (m) return { ...base, id, kind: "system", subtype: m[1], text: promptTitle(text, 200) };
+  // Esc in Claude Code: "[Request interrupted by user]" (… "for tool use"). Not a prompt.
+  if (INTERRUPT_TEXT.test(text)) return { ...base, id, kind: "system", subtype: "interrupted", text };
   return { ...base, id, kind: "user_prompt", text };
 }
 

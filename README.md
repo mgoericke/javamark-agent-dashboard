@@ -106,7 +106,8 @@ npx github:mgoericke/javamark-agent-dashboard#v0.5.0
 
 - **Agent Flow:** an animated graph of the session: prompts, agent turns, tools grouped
   per turn (with call counts and failures), subagents as their own branches, and the
-  files they touched.
+  files they touched. Tools that ran the same call in circles get an orange
+  **↻ possible loop** marker.
 - **Agent Replay:** play the session back at 1–8×, pause, scrub or step turn by turn
   while the camera follows the activity.
 - **Agent Inspector:** click (or focus and press Enter) any node to see what was
@@ -115,7 +116,23 @@ npx github:mgoericke/javamark-agent-dashboard#v0.5.0
 - **Agent Ledger:** a one-sentence summary plus tiles for prompts, tool calls, failed
   calls, fresh vs. cached tokens and duration, tool usage and changed files.
 - **Agent Timeline:** every event in order, grouped by turn, filterable (prompts,
-  replies, tool calls, file changes, failures), with a jump back into the graph.
+  replies, tool calls, file changes, failures, possible loops, idle), with a jump
+  back into the graph. Pauses of 2 minutes or more show up as idle rows.
+- **Agent Health:** spots where a session got stuck, for Claude Code and OpenCode:
+  - *Possible loops:* the same tool with the same input (key order ignored) three
+    times, or twice in a row, with no file change in between. A file change resets
+    the count, so "edit, run tests, edit, run tests" is not a loop. Subagents are
+    checked separately.
+  - *Idle:* pauses of 2 minutes or more, labeled "waiting for the user" (the next
+    event is your prompt) or "no activity from the agent", plus tool calls that ran
+    that long (time spent in a tool is not counted as idle).
+  - *How it ended:* Completed (the agent replied last), Interrupted (Esc in Claude
+    Code, aborted in OpenCode), Ended with an error (API error or a failed last
+    tool call), Cut off (the log stops mid-work), Unanswered, or Running for live
+    sessions. Shown next to the session title, in the Agent Ledger and at the end of
+    the timeline.
+
+  These are heuristics on the logs, so treat them as a hint where to look.
 - **Agent Live:** the Claude Code plugin streams hook events, so running sessions
   update while the agent works (transcript polling works without it, just slower).
   OpenCode sessions update from its database every 1.5 s.

@@ -1,5 +1,7 @@
 import type { SessionSummary } from "@/lib/schema";
-import { formatDuration, formatTokens, freshTokens, middleTruncate, shortPath, toolErrorCount } from "@/lib/format";
+import { formatDuration, formatTokens, freshTokens, middleTruncate, shortPath, toolErrorCount, toolInputSummary } from "@/lib/format";
+import { IDLE_MIN_MS, type SessionInsights } from "@/lib/insights";
+import { EndBadge } from "./SessionEnd";
 
 function Stat({
   label,
@@ -71,7 +73,60 @@ function groupFiles(files: string[], cwd?: string) {
   return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b));
 }
 
-export function SessionOverview({ s }: { s: SessionSummary }) {
+/** Agent Health: possible loops, idle time and how the session ended. */
+function Health({ insights, cwd }: { insights: SessionInsights; cwd?: string }) {
+  const { loops, gaps, end, idleMs } = insights;
+  const idle = gaps.filter((g) => g.kind !== "tool");
+  const slow = gaps.filter((g) => g.kind === "tool");
+  return (
+    <Panel title="Agent Health">
+      <dl className="grid grid-cols-[6.5rem_1fr] gap-x-3 gap-y-2 text-sm">
+        <dt className="text-zinc-400">Ended</dt>
+        <dd>
+          <EndBadge end={end} withDetail />
+        </dd>
+        <dt className="text-zinc-400">Possible loops</dt>
+        <dd className="min-w-0">
+          {loops.length === 0 ? (
+            <span className="text-zinc-300">None detected</span>
+          ) : (
+            <>
+              <a href="#timeline-loops" className="font-semibold text-orange-300 underline decoration-orange-500/40 underline-offset-4 hover:decoration-orange-300">
+                {plural(loops.length, "possible loop")}
+              </a>
+              <ul className="mt-1 space-y-0.5 font-mono text-xs">
+                {loops.slice(0, 5).map((l) => (
+                  <li key={l.id} className="flex min-w-0 gap-2" title={JSON.stringify(l.input)}>
+                    <span className="shrink-0 text-orange-300">{l.count}×</span>
+                    <span className="shrink-0 text-amber-200">{l.tool}</span>
+                    <span className="truncate text-zinc-400">{shortPath(toolInputSummary(l.input), cwd)}</span>
+                  </li>
+                ))}
+                {loops.length > 5 && <li className="text-zinc-500">+{loops.length - 5} more</li>}
+              </ul>
+            </>
+          )}
+        </dd>
+        <dt className="text-zinc-400">Idle</dt>
+        <dd className="text-zinc-300">
+          {idle.length === 0 ? (
+            <>No pause over {formatDuration(IDLE_MIN_MS)}</>
+          ) : (
+            <a href="#timeline-idle" className="underline decoration-zinc-600 underline-offset-4 hover:decoration-zinc-300">
+              <span className="font-semibold text-zinc-50">{formatDuration(idleMs)}</span> in {plural(idle.length, "pause")}
+            </a>
+          )}
+          {slow.length > 0 && <span className="text-zinc-400"> · {plural(slow.length, "long-running tool call")}</span>}
+        </dd>
+      </dl>
+      <p className="mt-3 text-xs text-zinc-400">
+        A loop is the same tool called with the same input, with no file change in between. Heuristic, so check the timeline.
+      </p>
+    </Panel>
+  );
+}
+
+export function SessionOverview({ s, insights }: { s: SessionSummary; insights?: SessionInsights }) {
   const tools = Object.entries(s.toolUsage).sort((a, b) => b[1].count - a[1].count);
   const maxTool = Math.max(1, ...tools.map(([, t]) => t.count));
   const errors = toolErrorCount(s.toolUsage);
@@ -132,6 +187,7 @@ export function SessionOverview({ s }: { s: SessionSummary }) {
       </div>
 
       <div className="grid gap-4 @4xl:grid-cols-2 @[90rem]:grid-cols-3">
+        {insights && <Health insights={insights} cwd={s.cwd} />}
         <Panel title="Tokens">
           <div className="space-y-2">
             <Bar label="Input" value={s.tokens.input} max={maxTok} color="bg-emerald-500" hint="New input tokens" />

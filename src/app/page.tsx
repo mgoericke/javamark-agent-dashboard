@@ -14,6 +14,8 @@ import { FlowReplay } from "@/components/FlowReplay";
 import { DetailLayout } from "@/components/DetailLayout";
 import { SessionHotkeys } from "@/components/SessionHotkeys";
 import { buildFlowGraph } from "@/lib/graph";
+import { analyzeSession } from "@/lib/insights";
+import { EndBadge } from "@/components/SessionEnd";
 
 type SearchParams = PageProps<"/">["searchParams"];
 
@@ -84,11 +86,20 @@ async function Detail({ searchParams }: { searchParams: SearchParams }) {
   }
   const s = session.summary;
   const graph = buildFlowGraph(session.events, s.cwd);
+  const insights = analyzeSession(session.events, { live: session.live });
   return (
     <div className="space-y-6 px-4 py-6 md:px-8">
       <header>
         <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
-          {session.live && <LiveBadge />}
+          {session.live ? <LiveBadge /> : insights.end.status !== "unknown" && <EndBadge end={insights.end} />}
+          {insights.loops.length > 0 && (
+            <a
+              href="#timeline-loops"
+              className="rounded bg-orange-500/15 px-1.5 py-0.5 text-xs font-medium text-orange-300 ring-1 ring-orange-500/30 hover:ring-orange-400/70"
+            >
+              ↻ {insights.loops.length} possible loop{insights.loops.length === 1 ? "" : "s"}
+            </a>
+          )}
           <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-zinc-300">{projectName(s.cwd)}</span>
           {s.gitBranch && <span className="font-mono">⎇ {s.gitBranch}</span>}
           <span>{formatDate(s.startedAt)}</span>
@@ -120,16 +131,17 @@ async function Detail({ searchParams }: { searchParams: SearchParams }) {
               <span className="text-xs font-normal text-zinc-400">
                 <span className="text-sky-300">❯ Prompt</span> → <span className="text-violet-300">✦ Agent</span> →{" "}
                 <span className="text-amber-300">⚙ Tools</span> / <span className="text-pink-300">⑂ Subagents</span> →{" "}
-                <span className="text-emerald-300">▤ Files</span> · click a node for details
+                <span className="text-emerald-300">▤ Files</span> · <span className="text-orange-300">↻ possible loop</span> · click a
+                node for details
               </span>
             </h3>
             <FlowReplay key={s.id} sessionId={s.id} graph={graph} />
           </section>
         }
-        ledger={<SessionOverview s={s} />}
+        ledger={<SessionOverview s={s} insights={insights} />}
         timeline={
           <section>
-            <Timeline sessionId={s.id} events={session.events} cwd={s.cwd} eventNodes={graph.eventNodes} />
+            <Timeline sessionId={s.id} events={session.events} cwd={s.cwd} eventNodes={graph.eventNodes} insights={insights} />
           </section>
         }
       />

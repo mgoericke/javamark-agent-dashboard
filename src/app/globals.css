@@ -35,7 +35,9 @@ body {
 [data-timeline-filter="agent"] [data-row]:not([data-kind="agent"]),
 [data-timeline-filter="tool"] [data-row]:not([data-kind="tool"]),
 [data-timeline-filter="file"] [data-row]:not([data-kind="file"]),
-[data-timeline-filter="errors"] [data-row]:not([data-error]) {
+[data-timeline-filter="errors"] [data-row]:not([data-error]),
+[data-timeline-filter="loops"] [data-row]:not([data-loop]),
+[data-timeline-filter="idle"] [data-row]:not([data-idle]) {
   display: none;
 }
 
