@@ -6,7 +6,8 @@
  * a red/green marker, and two checks build on them:
  *
  * - Unbacked claim: the agent says the tests pass, but the last test run before
- *   that was red, or there was no test run at all.
+ *   that was red, there was no test run at all, or files changed after the last
+ *   green run.
  * - Test edited after a failure: a test run failed and the agent then changed a
  *   test file before running the tests again.
  *
@@ -32,7 +33,7 @@ export interface TestRun {
   at: number;
 }
 
-export type TestWarningKind = "claim-red" | "claim-untested" | "test-edited";
+export type TestWarningKind = "claim-red" | "claim-untested" | "claim-stale" | "test-edited";
 
 export interface TestWarning {
   kind: TestWarningKind;
@@ -279,6 +280,7 @@ export function detectTestRuns(events: SessionEvent[]): TestInsights {
     }
   }
   finished.sort((a, b) => a.t - b.t);
+  const lastDoneAt = (r: TestRun) => finished.find((f) => f.run === r)?.t;
   const lastBefore = (t: number) => {
     let last: TestRun | undefined;
     for (const f of finished) {
@@ -302,7 +304,25 @@ export function detectTestRuns(events: SessionEvent[]): TestInsights {
         detail: "The agent claims green tests, but the session has no test run before this reply.",
         at: t,
       });
-    } else if (last.status === "fail") {
+    }
+    const changed = last
+      ? events.filter(
+          (c): c is FileChangeEvent =>
+            c.kind === "file_change" && !c.agentId && Date.parse(c.timestamp) - start > (lastDoneAt(last) ?? last.at) && Date.parse(c.timestamp) - start <= t,
+        )
+      : [];
+    if (last?.status === "pass" && changed.length) {
+      const files = [...new Set(changed.map((c) => c.path))];
+      warnings.push({
+        kind: "claim-stale",
+        eventId: claim.id,
+        runEventId: last.eventId,
+        files,
+        label: "Says tests pass, but files changed since the last run",
+        detail: `The last test run was green, but ${files.length === 1 ? "a file was" : `${files.length} files were`} changed after it and the tests were not run again.`,
+        at: t,
+      });
+    } else if (last?.status === "fail") {
       warnings.push({
         kind: "claim-red",
         eventId: claim.id,

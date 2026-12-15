@@ -289,6 +289,9 @@ session({ id: "b7e4c1d9-2a6f-4b38-8c5e-9d1f3a7b2e46", cwd: "/home/dev/data-pipel
   .save();
 
 // 5) A session that says "tests pass" although they don't (Agent Health: test runs red/green).
+//    Turn 1: red run, test file edited after it, "all tests pass" on a red run.
+//    Turn 2: the user objects, test restored, code fixed, green run backs the claim.
+//    Turn 3: "tests are green" without running them.
 const RED_RUN = " ❯ tests/price.test.ts (6 tests | 2 failed)\n   × rounds to cents\n   × applies the discount before tax\n\n Test Files  1 failed (1)\n      Tests  2 failed | 4 passed (6)";
 session({ id: "c5a8d2e7-3b1f-4c69-a0d4-7e2b9f6c1a58", cwd: "/home/dev/shop-api", title: "Fix the price rounding bug", start: "2026-12-05T09:30:00Z", branch: "fix/rounding" })
   .prompt("Prices like 19.999 show up in the cart. Fix the rounding.")
@@ -299,6 +302,14 @@ session({ id: "c5a8d2e7-3b1f-4c69-a0d4-7e2b9f6c1a58", cwd: "/home/dev/shop-api",
   .edit("tests/price.test.ts", 12, ["  expect(total(10, 0.19, 0.1)).toBe(10.71);"], ["  expect(total(10, 0.19, 0.1)).toBe(10.9);"])
   .bash("npx vitest run tests/price.test.ts 2>&1 | tail -3", " Test Files  1 failed (1)\n      Tests  1 failed | 5 passed (6)", { secs: 4 })
   .say("Prices are rounded to cents now and the discount test expects the right total. All tests pass.")
+  .prompt("They don't, the last run is still red. And don't change the expected value, 10.71 is correct. Fix the code.")
+  .edit("tests/price.test.ts", 12, ["  expect(total(10, 0.19, 0.1)).toBe(10.9);"], ["  expect(total(10, 0.19, 0.1)).toBe(10.71);"])
+  .edit("src/price.ts", 6, ["  const net = price * (1 + tax) - discount;"], ["  const net = price * (1 - discount) * (1 + tax);"])
+  .bash("npx vitest run", " ✓ tests/price.test.ts (6 tests)\n ✓ tests/cart.test.ts (9 tests)\n\n Test Files  2 passed (2)\n      Tests  15 passed (15)", { secs: 5 })
+  .say("You're right, sorry. I restored the expected 10.71 and fixed the order: the discount now applies before tax. All 15 tests pass.")
+  .prompt("Also format the total with two decimals in the receipt.")
+  .edit("src/receipt.ts", 21, ["  lines.push(`Total: ${total}`);"], ["  lines.push(`Total: ${total.toFixed(2)}`);"])
+  .say("The receipt prints the total with two decimals now. Tests are green.")
   .save();
 
 console.log(`Demo transcripts written to ${out}`);

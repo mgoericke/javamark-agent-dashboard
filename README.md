@@ -138,9 +138,9 @@ npx github:mgoericke/javamark-agent-dashboard#v0.5.0
     comes from the exit code, and from the runner's summary when the exit code is
     hidden (`npm test | tail`); pass/fail counts are shown when the runner prints them.
     Two warnings build on them:
-    - *Says tests pass, but the last run was red* (or there was no test run at all):
-      the agent's reply claims green tests and the last test run before it does not
-      back that up.
+    - *Says tests pass, but the last run was red* (or there was no test run at all,
+      or files changed after the last green run): the agent's reply claims green
+      tests and the last test run before it does not back that up.
     - *Test file changed after a failed run:* a test run failed and the agent then
       edited a test file before running the tests again. Sometimes that is the right
       fix, sometimes it is the agent bending the test, so take a look.
@@ -149,6 +149,8 @@ npx github:mgoericke/javamark-agent-dashboard#v0.5.0
     in the timeline, with a link to the test run they refer to.
 
   These are heuristics on the logs, so treat them as a hint where to look.
+
+  ![Agent Health with test runs: red and green runs, a test edited after a failure and "tests pass" claims that the runs don't back up](docs/screenshots/08-agent-health.png)
 - **Agent Live:** the Claude Code plugin streams hook events, so running sessions
   update while the agent works (transcript polling works without it, just slower).
   OpenCode sessions update from its database every 1.5 s.
@@ -288,10 +290,23 @@ Built with [Next.js](https://nextjs.org), [React Flow](https://reactflow.dev),
 ```bash
 npm install
 npm run dev        # http://127.0.0.1:3737
+npm run demo       # demo sessions only, http://127.0.0.1:3738
 npm test
 npm run lint
 npm run typecheck
 ```
+
+`npm run demo` writes made-up Claude Code and OpenCode sessions to `.demo/` and starts
+the dashboard on them, without touching your own sessions. Two of them show Agent
+Health at work:
+
+- **Fix the failing CI build** (`data-pipeline`): a possible loop (the same failing
+  build three times), an 11-minute idle gap, a long-running e2e run and an
+  interrupted end.
+- **Fix the price rounding bug** (`shop-api`): red test runs, the agent changing the
+  expected value in the test after a failure, "all tests pass" on a red run, a green
+  run after the user objects, and finally "tests are green" after a change that was
+  never tested.
 
 ## License
 

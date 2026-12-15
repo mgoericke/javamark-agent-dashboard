@@ -122,6 +122,17 @@ describe("detectTestRuns", () => {
     expect(warnings).toEqual([]);
   });
 
+  it("warns when files changed after the last green run", () => {
+    const { warnings } = detectTestRuns([
+      prompt("p", 0),
+      bash("t1", 1, "npm test", GREEN),
+      change("e1", 3, "/p/src/receipt.ts"),
+      reply("r", 5, "Done. Tests are green."),
+    ]);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatchObject({ kind: "claim-stale", eventId: "r", runEventId: "t1", files: ["/p/src/receipt.ts"] });
+  });
+
   it("warns when a test file is changed after a failed run", () => {
     const { warnings } = detectTestRuns([
       prompt("p", 0),
