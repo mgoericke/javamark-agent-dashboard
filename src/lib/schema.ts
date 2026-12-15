@@ -101,6 +101,8 @@ export interface FileChangeEvent extends BaseEvent {
   linesRemoved?: number;
   /** Unified diff (hunks only, may be truncated). */
   diff?: string;
+  /** Read from a shell command (`mv`, `sed -i`, redirects, …): a heuristic, without a diff. */
+  via?: "shell";
 }
 
 export interface SubagentEvent extends BaseEvent {

@@ -38,4 +38,9 @@ describe("fileChangesFromHooks", () => {
     const known: SessionEvent = { id: "e1:file", sessionId: "s", timestamp: "2026-01-01T10:00:00.000Z", source: "claude-code", kind: "file_change", toolUseId: "e1", path: "/w/a.ts", operation: "edit" };
     expect(fileChangesFromHooks([edit, known])).toEqual([]);
   });
+
+  it("reads files changed by a Bash command", () => {
+    const changes = fileChangesFromHooks([post("b1", "Bash", { command: "sed -i '' 's/a/b/' src/a.ts" }, { stdout: "" })], "/w");
+    expect(changes).toMatchObject([{ id: "b1:file", path: "/w/src/a.ts", operation: "edit", via: "shell", origin: "hook" }]);
+  });
 });

@@ -124,6 +124,11 @@ function Body({ e, cwd, sessionId, marks = {} }: { e: SessionEvent; cwd?: string
               <span className="text-red-400">−{e.linesRemoved}</span>
             </>
           )}
+          {e.via === "shell" && (
+            <span className="text-xs text-zinc-400" title="Read from the shell command, so there is no diff">
+              via shell
+            </span>
+          )}
         </span>
       );
       if (!e.diff) return head;

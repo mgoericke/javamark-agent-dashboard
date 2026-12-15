@@ -127,7 +127,10 @@ export function detectLoops(events: SessionEvent[]): LoopGroup[] {
   for (const e of events) {
     // Anything that changes the workspace makes a repeated read or test run legitimate.
     if (e.kind === "file_change") {
+      // A command that writes a file (`npm run check > out.txt`) does not reset its own count.
+      const own = e.via === "shell" ? [...runs].filter(([, r]) => r.calls.some((c) => c.toolUseId === e.toolUseId)) : [];
       runs.clear();
+      for (const [key, r] of own) runs.set(key, r);
       continue;
     }
     if (e.kind !== "tool_call" || IGNORED_TOOLS.has(e.name)) continue;

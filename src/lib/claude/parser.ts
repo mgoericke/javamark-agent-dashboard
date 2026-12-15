@@ -30,6 +30,7 @@ import {
   type ToolCallEvent,
 } from "../schema";
 
+import { SHELL_TOOLS, shellFileChanges, type ShellFileChange } from "../shell-files";
 import { ideFileChanges } from "./ide-tools";
 
 const SOURCE = "claude-code" as const;
@@ -231,6 +232,8 @@ export class TranscriptParser {
   /** Rough size of the kept data in bytes, for the cache budget. */
   approxBytes = 0;
   private pendingTools = new Map<string, ToolCallEvent>();
+  /** Files a pending shell call changes; read from the uncut command when it starts. */
+  private shellChanges = new Map<string, ShellFileChange[]>();
   private usageByMessage = new Map<string, TokenUsageEvent>();
   private readonly textLimit: number;
 
@@ -349,6 +352,8 @@ export class TranscriptParser {
         const call = pendingTools.get(block.tool_use_id);
         if (!call) continue; // result without a known request (e.g. after compaction)
         pendingTools.delete(block.tool_use_id);
+        const shellChanges = this.shellChanges.get(block.tool_use_id) ?? [];
+        this.shellChanges.delete(block.tool_use_id);
         call.output = this.cap(call, toolResultText(block.content));
         call.isError = block.is_error === true;
         call.completedAt = line.timestamp;
@@ -398,6 +403,18 @@ export class TranscriptParser {
             };
             if (c.diff !== undefined) change.diff = this.cap(change, c.diff);
             this.push(change);
+          });
+          shellChanges.forEach((c, i) => {
+            this.push({
+              ...base,
+              agentId: call.agentId,
+              id: `${call.toolUseId}:file${i ? `:${i}` : ""}`,
+              kind: "file_change",
+              toolUseId: call.toolUseId,
+              path: c.path,
+              operation: c.operation,
+              via: "shell",
+            });
           });
         }
       }
@@ -458,6 +475,11 @@ export class TranscriptParser {
         if (hit.cut) call.truncated = true;
         pendingTools.set(block.id, call);
         this.push(call);
+        const command = (block.input as { command?: unknown } | undefined)?.command;
+        if (SHELL_TOOLS.has(block.name) && typeof command === "string") {
+          const changes = shellFileChanges(command, line.cwd ?? meta.cwd, meta.cwd);
+          if (changes.length) this.shellChanges.set(block.id, changes);
+        }
         if (SUBAGENT_TOOLS.has(block.name)) {
           const input = (block.input ?? {}) as Record<string, unknown>;
           const sub: SubagentEvent = {
@@ -734,6 +756,12 @@ export function fileChangesFromHooks(events: SessionEvent[], cwd?: string): File
       if (c.diff !== undefined) change.diff = c.diff;
       out.push(change);
     });
+    const command = (e.input as { command?: unknown } | null)?.command;
+    if (SHELL_TOOLS.has(e.name) && typeof command === "string") {
+      shellFileChanges(command, cwd).forEach((c, n) => {
+        out.push({ ...base, id: `${e.toolUseId}:file${n ? `:${n}` : ""}`, path: c.path, operation: c.operation, via: "shell" });
+      });
+    }
   }
   return out;
 }

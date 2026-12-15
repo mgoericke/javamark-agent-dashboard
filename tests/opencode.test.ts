@@ -236,6 +236,19 @@ describe("OpenCode 2.x (session_message/session_part tables)", () => {
     expect(ofKind(s.events, "user_prompt").filter((p) => !p.agentId).map((p) => p.text)).toEqual(["Refactor parse()", "And add tests"]);
   });
 
+  it("reads files changed by a finished shell call", async () => {
+    v2.prepare("INSERT INTO session_part VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run("msg_a1", V2_ROOT, 5, "tool", "call_mv", at(31), at(32), JSON.stringify({
+      type: "tool", id: "call_mv", name: "shell",
+      state: { status: "completed", input: { command: "mv src/parse.ts src/parser.ts" }, content: [], metadata: {} },
+      time: { created: at(31), completed: at(32) },
+    }));
+    const s = (await store.getSession(V2_ROOT))!;
+    expect(ofKind(s.events, "file_change").filter((c) => c.via === "shell").map((c) => [c.toolUseId, c.operation, c.path])).toEqual([
+      ["call_mv", "delete", "/home/dev/oc-two/src/parse.ts"],
+      ["call_mv", "create", "/home/dev/oc-two/src/parser.ts"],
+    ]);
+  });
+
   it("loads full texts from the database", async () => {
     const r = await fulltext.loadFullText({ sessionId: V2_ROOT, eventId: "msg_a1:2:subagent", field: "prompt" });
     expect(r).toEqual({ status: "ok", text: "Scan usages of parse" });

@@ -30,6 +30,7 @@ import {
   type ToolCallEvent,
 } from "../schema";
 import { sortEvents, summarize } from "../claude/parser";
+import { SHELL_TOOLS, shellFileChanges } from "../shell-files";
 
 const SOURCE = "opencode" as const;
 
@@ -299,6 +300,23 @@ class Builder {
         if (c.diff !== undefined) change.diff = this.cap(change, c.diff);
         this.push(change);
       });
+      const input = isObj(t.input) ? t.input : {};
+      const command = SHELL_TOOLS.has(t.name) && !call.isError ? str(input.command) : undefined;
+      if (command) {
+        const root = this.dirs.get(ownSessionId);
+        const workdir = str(input.workdir);
+        shellFileChanges(command, workdir ? this.resolvePath(workdir, ownSessionId) : root, root).forEach((c, i) => {
+          this.push({
+            ...changeBase,
+            id: `${t.id}:file${i ? `:${i}` : ""}`,
+            kind: "file_change",
+            toolUseId: t.callId,
+            path: c.path,
+            operation: c.operation,
+            via: "shell",
+          });
+        });
+      }
     }
   }
 }

@@ -15,6 +15,7 @@
  * sessions are treated alike. Everything here is a heuristic.
  */
 import type { FileChangeEvent, SessionEvent, ToolCallEvent } from "./schema";
+import { SHELL_TOOLS } from "./shell-files";
 
 /** "unknown": exit code 0, but no runner summary that says how the tests went. */
 export type TestStatus = "pass" | "fail" | "unknown" | "running";
@@ -58,7 +59,6 @@ export interface TestInsights {
   last?: TestRun;
 }
 
-const SHELL_TOOLS = new Set(["Bash", "bash", "shell"]);
 
 /** Runner patterns, matched against one command segment (env vars and wrappers stripped). */
 const RUNNERS: { re: RegExp; name: (m: RegExpMatchArray) => string }[] = [
