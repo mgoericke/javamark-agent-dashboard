@@ -10,6 +10,7 @@ import { getOpenCodeSession, isOpenCodeSessionId, listOpenCodeSessions, openCode
 import {
   assembleSession,
   sortEvents,
+  fileChangesFromHooks,
   summarize,
   TranscriptParser,
   type ParseOptions,
@@ -328,7 +329,9 @@ export async function getSession(id: string): Promise<(ParsedSession & SessionAc
   if (t) {
     const parsed = await load(t);
     if (!live.length) return { ...parsed, ...activity([t.mtimeMs]) };
-    const events = mergeLiveEvents(parsed.events, live);
+    const merged = mergeLiveEvents(parsed.events, live);
+    const hookChanges = fileChangesFromHooks(merged, parsed.summary.cwd);
+    const events = hookChanges.length ? sortEvents([...merged, ...hookChanges]) : merged;
     return {
       events,
       summary: { ...summarize(id, events, metaOf(parsed.summary)) },
@@ -336,7 +339,9 @@ export async function getSession(id: string): Promise<(ParsedSession & SessionAc
     };
   }
   if (!live.length) return undefined;
-  const events = sortEvents(live);
+  const start = live.find((e) => e.kind === "session_start" && e.cwd);
+  const cwd = start?.kind === "session_start" ? start.cwd : undefined;
+  const events = sortEvents([...live, ...fileChangesFromHooks(live, cwd)]);
   return { events, summary: summarize(id, events, {}), ...activity([lastLive]) };
 }
 

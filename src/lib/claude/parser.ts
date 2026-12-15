@@ -665,3 +665,75 @@ export function assembleSession(id: string, main: ParsedTranscript, subs: Parsed
   if (omittedLines) summary.omittedLines = omittedLines;
   return { summary, events };
 }
+
+/**
+ * File changes for tool calls that are only known from live hooks (the transcript
+ * was not found or lags behind). The hook's tool_response is the same object the
+ * transcript stores as toolUseResult; when it was cut, the diff falls back to the
+ * tool input. Calls that already have a file change are skipped.
+ */
+export function fileChangesFromHooks(events: SessionEvent[], cwd?: string): FileChangeEvent[] {
+  const have = new Set(events.filter((e) => e.kind === "file_change").map((e) => e.toolUseId));
+  const out: FileChangeEvent[] = [];
+  for (const e of events) {
+    if (e.kind !== "tool_call" || e.origin !== "hook" || e.output === undefined || e.isError || have.has(e.toolUseId)) continue;
+    const base = {
+      sessionId: e.sessionId,
+      timestamp: e.completedAt ?? e.timestamp,
+      source: e.source,
+      agentId: e.agentId,
+      origin: "hook" as const,
+      kind: "file_change" as const,
+      toolUseId: e.toolUseId,
+    };
+    const op = FILE_TOOLS[e.name];
+    const path = filePathOf(e.input);
+    if (op && path) {
+      let result: unknown;
+      try {
+        result = JSON.parse(e.output);
+      } catch {
+        result = undefined;
+      }
+      const r = result as { type?: string } | undefined;
+      const lines = countPatchLines(result);
+      const change: FileChangeEvent = {
+        ...base,
+        id: `${e.toolUseId}:file`,
+        path,
+        operation: r?.type === "create" ? "create" : op,
+        linesAdded: lines?.added,
+        linesRemoved: lines?.removed,
+      };
+      const i = e.input as { old_string?: unknown; new_string?: unknown } | null;
+      const diff =
+        buildDiff(result, e.input) ??
+        (typeof i?.old_string === "string" && typeof i?.new_string === "string"
+          ? [...i.old_string.split("\n").map((l) => `-${l}`), ...i.new_string.split("\n").map((l) => `+${l}`)].join("\n")
+          : undefined);
+      if (diff !== undefined) change.diff = diff;
+      if (change.operation === "create") {
+        const content = (r as { content?: unknown } | undefined)?.content ?? (e.input as { content?: unknown } | null)?.content;
+        if (typeof content === "string") {
+          change.linesAdded = content.split("\n").length;
+          change.linesRemoved = 0;
+        }
+      }
+      out.push(change);
+      continue;
+    }
+    ideFileChanges(e.name, e.input, cwd).forEach((c, n) => {
+      const change: FileChangeEvent = {
+        ...base,
+        id: `${e.toolUseId}:file${n ? `:${n}` : ""}`,
+        path: c.path,
+        operation: c.operation,
+        linesAdded: c.linesAdded,
+        linesRemoved: c.linesRemoved,
+      };
+      if (c.diff !== undefined) change.diff = c.diff;
+      out.push(change);
+    });
+  }
+  return out;
+}

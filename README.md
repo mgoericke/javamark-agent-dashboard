@@ -6,7 +6,7 @@ tool calls, failures and changed files, and replay the whole run as an animated 
 graph (Prompt → Agent → Tools / Subagents → Files). Live sessions update while the
 agent works.
 
-![Dashboard mid-replay](docs/screenshots/01-hero.png)
+![Dashboard: Agent Flow with tests node, dashed read edges and Agent Health badges](docs/screenshots/01-hero.png)
 
 Everything stays on your machine: the dashboard reads the transcripts Claude Code
 already writes to `~/.claude/projects` and OpenCode's session database in
