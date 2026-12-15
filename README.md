@@ -47,6 +47,26 @@ The plugin registers hooks that forward each event to the dashboard. It never ed
 your `settings.json`, never blocks the agent (1.5 s timeout, always exits 0) and
 does nothing when the dashboard isn't running.
 
+**Diffs for shell commands.** Claude Code keeps no diff when the agent changes files
+through Bash (`sed -i`, `mv`, `>>`, `python … write_text`). Around each Bash call the
+plugin therefore asks git: before the command it notes `git status` of the repository
+that contains the session's folder (plus a hash and a temporary copy of files that are
+already uncommitted), afterwards it compares again and sends a diff for every file the
+command created, changed or deleted. These files show up *via shell* with `+/−` counts
+and a colored diff in the Agent Timeline and the Agent Inspector.
+
+- Only files git can see: ignored files and files outside the repository keep the
+  heuristic (no diff). Outside a git repository nothing happens.
+- Fast and bounded: one `git status` before and after (about 50–100 ms in a normal
+  repository), each git call stops after 1.5 s, at most 50 files and 2.5 s of diffs per
+  command, at most 2,000 uncommitted files (larger trees are skipped), and each diff
+  is capped at 32 KB (`AGENT_DASHBOARD_SHELL_DIFF_KB`).
+- It only runs while the dashboard is reachable, the snapshot lives in your temp
+  folder (`javamark-agent-dashboard-shell`) and is deleted after the call, and the
+  diff goes to the same loopback address as every other event.
+- Two Bash calls running at the same time may both list a file one of them changed.
+- Turn it off with `AGENT_DASHBOARD_SHELL_DIFFS=0` in the environment Claude Code runs in.
+
 You only need the plugin for live events. Without it you still see all sessions;
 running ones just update with a short delay (transcript polling). Choose where the
 hooks fire with the install scope:
@@ -99,8 +119,14 @@ Every version bump on `main` gets a tag and a
 with notes. To run a fixed version instead of the latest commit, add the tag:
 
 ```bash
-npx github:mgoericke/javamark-agent-dashboard#v0.5.0
+npx github:mgoericke/javamark-agent-dashboard#v0.9.0
 ```
+
+The Claude Code plugin carries the same version as the dashboard. To release, bump
+the version with `npm version <x.y.z> --no-git-tag-version` (it also updates
+`plugin/.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json`) or run
+`node scripts/sync-plugin-version.mjs` after editing `package.json`. A test and the
+*Check* workflow on pull requests fail when the versions differ.
 
 ## The dashboard is built from named pieces
 
@@ -111,8 +137,9 @@ npx github:mgoericke/javamark-agent-dashboard#v0.5.0
   Edits and reads through an IDE's MCP server count too (JetBrains IDEs such as
   IntelliJ IDEA: `replace_text_in_file`, `create_new_file`, `apply_patch`, `read_file`, …).
   Files changed by shell commands (`mv`, `cp`, `rm`, `sed -i`, redirects, inline Python or
-  Node scripts) are read from the command and marked *via shell*. That is a heuristic:
-  there is no diff, and paths with globs or unknown variables are left out.
+  Node scripts) are marked *via shell*. Without the plugin they are read from the
+  command: a heuristic without a diff, and paths with globs or unknown variables are
+  left out. With the plugin they come with a real diff (see *Diffs for shell commands* below).
   Tools that ran the same call in circles get an orange
   **↻ possible loop** marker. Test runs get their own **Tests** node with a green or
   red marker for the last run (it changes as the replay moves on).
@@ -207,6 +234,8 @@ npx github:mgoericke/javamark-agent-dashboard --port 4000 --no-open
 | `AGENT_DASHBOARD_HOME` | `~/.javamark-agent-dashboard` | Where live hook events are stored (SQLite) |
 | `CLAUDE_PROJECTS_DIR` | `~/.claude/projects` | Where Claude Code transcripts are read from |
 | `AGENT_DASHBOARD_URL` | `http://127.0.0.1:3737/api/events` | Hook target, if the dashboard runs on another port |
+| `AGENT_DASHBOARD_SHELL_DIFFS=0` | on | Plugin: don't capture git diffs around Bash calls |
+| `AGENT_DASHBOARD_SHELL_DIFF_KB` | `32` | Plugin: longest diff sent per file changed by a Bash call |
 | `--projects`, `CLAUDE_PROJECTS_DIR` | `~/.claude/projects` | Transcript folder (same as above, as a flag) |
 | `--opencode-dir`, `OPENCODE_DATA_DIR` | `~/.local/share/opencode` (or `$XDG_DATA_HOME/opencode`) | Where OpenCode's `opencode*.db` is read from |
 | `--no-opencode`, `AGENT_DASHBOARD_OPENCODE=0` | | Don't read OpenCode sessions |

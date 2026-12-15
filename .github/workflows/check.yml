@@ -1,0 +1,26 @@
+name: Check
+
+# Pull requests: plugin manifests on the package version, type check and tests.
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - name: Plugin version matches package.json
+        run: node scripts/sync-plugin-version.mjs --check
+      - run: npm ci
+      - run: npx next typegen
+      - run: npm run typecheck
+      - run: npm test

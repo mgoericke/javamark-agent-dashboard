@@ -4,6 +4,7 @@ import path from "node:path";
 import { limits, SUMMARY_TEXT_CHARS } from "../limits";
 import { liveActivity, liveEvents, summaryIndex } from "../live/store";
 import { mergeLiveEvents } from "../merge";
+import { preferGitShellChanges } from "../live/hooks";
 import type { ParsedSession, SessionActivity, SessionSummary } from "../schema";
 import { readLines } from "./lines";
 import { getOpenCodeSession, isOpenCodeSessionId, listOpenCodeSessions, openCodeFingerprints } from "../opencode/store";
@@ -331,7 +332,7 @@ export async function getSession(id: string): Promise<(ParsedSession & SessionAc
     if (!live.length) return { ...parsed, ...activity([t.mtimeMs]) };
     const merged = mergeLiveEvents(parsed.events, live);
     const hookChanges = fileChangesFromHooks(merged, parsed.summary.cwd);
-    const events = hookChanges.length ? sortEvents([...merged, ...hookChanges]) : merged;
+    const events = preferGitShellChanges(hookChanges.length ? sortEvents([...merged, ...hookChanges]) : merged);
     return {
       events,
       summary: { ...summarize(id, events, metaOf(parsed.summary)) },
@@ -341,7 +342,7 @@ export async function getSession(id: string): Promise<(ParsedSession & SessionAc
   if (!live.length) return undefined;
   const start = live.find((e) => e.kind === "session_start" && e.cwd);
   const cwd = start?.kind === "session_start" ? start.cwd : undefined;
-  const events = sortEvents([...live, ...fileChangesFromHooks(live, cwd)]);
+  const events = preferGitShellChanges(sortEvents([...live, ...fileChangesFromHooks(live, cwd)]));
   return { events, summary: summarize(id, events, {}), ...activity([lastLive]) };
 }
 

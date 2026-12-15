@@ -141,14 +141,20 @@ function EventItem({
       );
     case "file_change":
       return (
-        <Block label={e.via === "shell" ? `${e.operation} · via shell` : `${e.operation} · +${e.linesAdded ?? 0} −${e.linesRemoved ?? 0}`} tone="emerald">
+        <Block label={
+            e.via === "shell" && e.linesAdded === undefined
+              ? `${e.operation} · via shell`
+              : `${e.operation} · +${e.linesAdded ?? 0} −${e.linesRemoved ?? 0}${e.via === "shell" ? " · via shell" : ""}`
+          } tone="emerald">
           {e.diffHtml ? (
             <div
               className="max-h-[28rem] overflow-auto rounded-lg border border-zinc-800 text-[11px] [&_pre]:!bg-black/40 [&_pre]:p-2.5"
               dangerouslySetInnerHTML={{ __html: e.diffHtml }}
             />
           ) : (
-            <p className="text-xs text-zinc-400">{e.via === "shell" ? "Changed by a shell command, which leaves no diff in the log." : "No diff available."}</p>
+            <p className="text-xs text-zinc-400">{e.via === "shell" && e.diffFrom !== "git"
+                ? "Changed by a shell command, which leaves no diff in the log. The Claude Code plugin captures one with git."
+                : "No diff available."}</p>
           )}
           {jump}
         </Block>

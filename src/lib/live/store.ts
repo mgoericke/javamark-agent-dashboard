@@ -4,7 +4,7 @@
 import type { SessionEvent, ToolCallEvent } from "../schema";
 import { publish } from "./bus";
 import { openLiveDb, type LiveDb } from "./db";
-import { hookPayloadToEvent, type HookPayload } from "./hooks";
+import { hookPayloadToEvent, shellChangeEvents, type HookPayload } from "./hooks";
 
 const g = globalThis as typeof globalThis & { __agentReplayDb?: LiveDb; __agentReplaySeq?: number };
 // Kept on globalThis to survive dev hot reloads; reopened if it predates a newer LiveDb shape.
@@ -31,6 +31,10 @@ export function ingestHook(payload: HookPayload, now = new Date()): SessionEvent
         durationMs: Date.parse(ev.completedAt) - Date.parse(pending.timestamp),
       } satisfies ToolCallEvent;
     }
+  }
+  // Files a Bash call changed, captured with git by the plugin's hook.
+  for (const change of shellChangeEvents(payload, ev.timestamp)) {
+    publish({ type: "live", seq: db().upsert(change), event: change });
   }
   const seq = db().upsert(stored);
   publish({ type: "live", seq, event: stored });

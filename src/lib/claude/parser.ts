@@ -695,7 +695,8 @@ export function assembleSession(id: string, main: ParsedTranscript, subs: Parsed
  * tool input. Calls that already have a file change are skipped.
  */
 export function fileChangesFromHooks(events: SessionEvent[], cwd?: string): FileChangeEvent[] {
-  const have = new Set(events.filter((e) => e.kind === "file_change").map((e) => e.toolUseId));
+  // Changes the hook captured with git don't count: the guesses are merged with them later.
+  const have = new Set(events.flatMap((e) => (e.kind === "file_change" && e.diffFrom !== "git" ? [e.toolUseId] : [])));
   const out: FileChangeEvent[] = [];
   for (const e of events) {
     if (e.kind !== "tool_call" || e.origin !== "hook" || e.output === undefined || e.isError || have.has(e.toolUseId)) continue;

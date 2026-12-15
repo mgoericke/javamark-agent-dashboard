@@ -125,7 +125,7 @@ function Body({ e, cwd, sessionId, marks = {} }: { e: SessionEvent; cwd?: string
             </>
           )}
           {e.via === "shell" && (
-            <span className="text-xs text-zinc-400" title="Read from the shell command, so there is no diff">
+            <span className="text-xs text-zinc-400" title={e.diffFrom === "git" ? "Changed by a shell command; diff captured with git by the plugin" : "Read from the shell command, so there is no diff"}>
               via shell
             </span>
           )}

@@ -101,8 +101,14 @@ export interface FileChangeEvent extends BaseEvent {
   linesRemoved?: number;
   /** Unified diff (hunks only, may be truncated). */
   diff?: string;
-  /** Read from a shell command (`mv`, `sed -i`, redirects, …): a heuristic, without a diff. */
+  /** Changed by a shell command (`mv`, `sed -i`, redirects, …), not by a file tool. */
   via?: "shell";
+  /**
+   * "git": captured by the plugin's hook from `git status`/`git diff` around the shell
+   * call, with a real diff. Without it a shell change is read from the command text
+   * (a heuristic, without a diff).
+   */
+  diffFrom?: "git";
 }
 
 export interface SubagentEvent extends BaseEvent {
