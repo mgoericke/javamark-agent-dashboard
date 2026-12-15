@@ -37,7 +37,8 @@ body {
 [data-timeline-filter="file"] [data-row]:not([data-kind="file"]),
 [data-timeline-filter="errors"] [data-row]:not([data-error]),
 [data-timeline-filter="loops"] [data-row]:not([data-loop]),
-[data-timeline-filter="idle"] [data-row]:not([data-idle]) {
+[data-timeline-filter="idle"] [data-row]:not([data-idle]),
+[data-timeline-filter="tests"] [data-row]:not([data-test]) {
   display: none;
 }
 

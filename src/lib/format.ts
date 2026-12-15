@@ -6,7 +6,7 @@ export const agentLabel = (source: AgentSource) => (source === "opencode" ? "Ope
 export function formatTokens(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n >= 10_000_000 ? 0 : 1)}M`;
   if (n >= 1_000) return `${(n / 1_000).toFixed(n >= 10_000 ? 0 : 1)}k`;
-  return String(n);
+  return String(Math.round(n));
 }
 
 export const totalTokens = (u: TokenUsage) => u.input + u.output + u.cacheRead + u.cacheCreation;

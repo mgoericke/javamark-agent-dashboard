@@ -33,6 +33,10 @@ type NodeData = Record<string, unknown> &
     canCollapse: boolean;
     /** The node's possible loop has happened by the replay cursor. */
     looping: boolean;
+    /** Tests node: result of the last test run by the replay cursor, and the counts so far. */
+    testStatus?: "pass" | "fail";
+    testRuns: number;
+    testFails: number;
   };
 type FlowRFNode = Node<NodeData, "agentNode">;
 
@@ -84,7 +88,7 @@ const AgentNode = memo(function AgentNode({ data }: NodeProps<FlowRFNode>) {
               actions.pick(data);
             }
           }}
-          className={`w-56 cursor-pointer rounded-xl border ${data.looping ? "border-orange-400/80 ring-1 ring-orange-400/40" : st.ring} ${st.bg} px-3 py-2 backdrop-blur transition-[outline] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300 ${
+          className={`w-56 cursor-pointer rounded-xl border ${data.looping ? "border-orange-400/80 ring-1 ring-orange-400/40" : data.testStatus === "fail" ? "border-red-400/80 ring-1 ring-red-400/40" : data.testStatus === "pass" ? "border-emerald-400/80 ring-1 ring-emerald-400/30" : st.ring} ${st.bg} px-3 py-2 backdrop-blur transition-[outline] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300 ${
             data.picked ? "outline outline-2 outline-offset-2 outline-white/80" : "hover:outline hover:outline-1 hover:outline-white/30"
           }`}
           title={data.sublabel ?? data.label}
@@ -127,6 +131,16 @@ const AgentNode = memo(function AgentNode({ data }: NodeProps<FlowRFNode>) {
             )}
           </div>
           {data.sublabel && data.kind !== "file" && <div className="mt-0.5 truncate text-[11px] text-zinc-300">{data.sublabel}</div>}
+          {data.testStatus && (
+            <div
+              className={`mt-1 flex items-center gap-1.5 text-[11px] font-medium ${data.testStatus === "pass" ? "text-emerald-300" : "text-red-300"}`}
+              title={`${data.testRuns} test run${data.testRuns === 1 ? "" : "s"} so far, ${data.testFails} red`}
+            >
+              <span className={`h-2 w-2 rounded-full ${data.testStatus === "pass" ? "bg-emerald-400" : "bg-red-400"}`} aria-hidden />
+              last run {data.testStatus === "pass" ? "green" : "red"}
+              {data.testRuns > 1 && <span className="font-normal text-zinc-400">· {data.testFails}/{data.testRuns} red</span>}
+            </div>
+          )}
           {data.looping && (
             <div
               className="mt-1 flex items-center gap-1 text-[11px] font-medium text-orange-300"
@@ -523,7 +537,10 @@ export function FlowReplay({ graph: rawGraph, sessionId }: { graph: FlowGraph; s
       const isPicked = n.id === picked;
       const canCollapse = n.kind === "prompt" && n.turn !== undefined && !replaying;
       const looping = n.loop !== undefined && cursor >= (n.loopAt ?? 0);
-      const key = `${visible}|${active}|${count}|${isPicked}|${wow}|${canCollapse}|${looping}`;
+      const runs = n.tests?.filter((r) => r.at <= cursor) ?? [];
+      const testStatus = runs.at(-1)?.status === "fail" ? "fail" : runs.length ? "pass" : undefined;
+      const testFails = runs.filter((r) => r.status === "fail").length;
+      const key = `${visible}|${active}|${count}|${isPicked}|${wow}|${canCollapse}|${looping}|${runs.length}|${testStatus}`;
       const hit = cache.get(n.id);
       if (hit && hit.src === n && hit.key === key) return hit.node;
       const node: FlowRFNode = {
@@ -539,6 +556,9 @@ export function FlowReplay({ graph: rawGraph, sessionId }: { graph: FlowGraph; s
           wow,
           canCollapse,
           looping,
+          testStatus,
+          testRuns: runs.length,
+          testFails,
         },
         draggable: false,
         selectable: false,

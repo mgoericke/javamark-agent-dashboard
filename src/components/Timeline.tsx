@@ -6,6 +6,8 @@ import { clipText, fullTextRef } from "@/lib/fulltext-ref";
 import { ShowInGraph, TimelineFilter, type TimelineFilterKind } from "./TimelineFilter";
 import type { IdleGap, LoopGroup, SessionInsights } from "@/lib/insights";
 import { EndBadge } from "./SessionEnd";
+import type { TestRun, TestWarning } from "@/lib/test-runs";
+import { TestStatusPill, TestWarningRow } from "./TestRuns";
 
 const IDLE_LABEL: Record<IdleGap["kind"], string> = {
   user: "waiting for the user",
@@ -42,6 +44,7 @@ const STYLE: Record<string, { label: string; dot: string; text: string }> = {
 
 interface RowMarks {
   loop?: { group: LoopGroup; index: number };
+  test?: TestRun;
   slow?: IdleGap;
 }
 
@@ -66,7 +69,7 @@ function Body({ e, cwd, sessionId, marks = {} }: { e: SessionEvent; cwd?: string
       return (
         <details className="group text-sm">
           <summary className="flex cursor-pointer items-baseline gap-2">
-            <span className="font-mono font-semibold text-amber-200">{e.name}</span>
+            <span className="font-mono font-semibold text-amber-200">{marks.test ? marks.test.runner : e.name}</span>
             <span className="truncate font-mono text-xs text-zinc-400">{shortPath(toolInputSummary(e.input), cwd).slice(0, 160)}</span>
             <span className="ml-auto shrink-0 font-mono text-xs text-zinc-400">
               {marks.loop && (
@@ -82,7 +85,13 @@ function Body({ e, cwd, sessionId, marks = {} }: { e: SessionEvent; cwd?: string
                   ⏸ long-running
                 </span>
               )}
-              {e.isError && <span className="mr-2 rounded bg-red-500/15 px-1.5 py-0.5 text-red-300">failed</span>}
+              {marks.test ? (
+                <span className="mr-2">
+                  <TestStatusPill run={marks.test} />
+                </span>
+              ) : (
+                e.isError && <span className="mr-2 rounded bg-red-500/15 px-1.5 py-0.5 text-red-300">failed</span>
+              )}
               {e.output === undefined ? "running…" : formatDuration(e.durationMs)}
             </span>
           </summary>
@@ -177,6 +186,10 @@ export function Timeline({
   const gapBefore = new Map<string, IdleGap>();
   const slow = new Map<string, IdleGap>();
   for (const g of insights?.gaps ?? []) (g.kind === "tool" ? slow : gapBefore).set(g.beforeEventId, g);
+  const testOf = new Map<string, TestRun>();
+  for (const r of insights?.tests.runs ?? []) testOf.set(r.eventId, r);
+  const warningsAfter = new Map<string, TestWarning[]>();
+  for (const w of insights?.tests.warnings ?? []) warningsAfter.set(w.eventId, [...(warningsAfter.get(w.eventId) ?? []), w]);
   const visible = events.filter((e) => e.kind !== "token_usage");
   const start = visible.length ? Date.parse(visible[0].timestamp) : 0;
   const counts: Record<TimelineFilterKind, number> = {
@@ -188,6 +201,7 @@ export function Timeline({
     errors: 0,
     loops: loopOf.size,
     idle: insights?.gaps.length ?? 0,
+    tests: testOf.size + (insights?.tests.warnings.length ?? 0),
   };
   for (const e of visible) {
     const k = filterKind(e);
@@ -201,7 +215,8 @@ export function Timeline({
         {visible.map((e) => {
           const st = STYLE[e.kind];
           const header = e.kind === "user_prompt" && !e.agentId ? ++turn : undefined;
-          const marks: RowMarks = { loop: loopOf.get(e.id), slow: slow.get(e.id) };
+          const marks: RowMarks = { loop: loopOf.get(e.id), slow: slow.get(e.id), test: testOf.get(e.id) };
+          const test = marks.test;
           const gap = gapBefore.get(e.id);
           return [
             gap && <IdleRow key={`idle-${e.id}`} gap={gap} />,
@@ -218,14 +233,25 @@ export function Timeline({
               data-error={e.kind === "tool_call" && e.isError ? "" : undefined}
               data-loop={marks.loop ? "" : undefined}
               data-idle={marks.slow ? "" : undefined}
+              data-test={test ? "" : undefined}
               className="group/row relative scroll-mt-16 py-2 transition-colors"
             >
-              <span className={`absolute -left-[29px] top-3.5 h-2.5 w-2.5 rounded-full ring-4 ring-zinc-950 ${st.dot}`} />
+              <span
+                className={`absolute -left-[29px] top-3.5 h-2.5 w-2.5 rounded-full ring-4 ring-zinc-950 ${
+                  test ? (test.status === "pass" ? "bg-emerald-400" : test.status === "fail" ? "bg-red-500" : "bg-zinc-400") : st.dot
+                }`}
+              />
               <div className="flex items-baseline gap-3">
                 <span className="w-16 shrink-0 font-mono text-[11px] text-zinc-400">
                   {formatOffset(Date.parse(e.timestamp) - start)}
                 </span>
-                <span className={`w-16 shrink-0 text-[11px] font-semibold uppercase tracking-wide ${st.text}`}>{st.label}</span>
+                <span
+                  className={`w-16 shrink-0 text-[11px] font-semibold uppercase tracking-wide ${
+                    test ? (test.status === "fail" ? "text-red-300" : "text-emerald-300") : st.text
+                  }`}
+                >
+                  {test ? "Test" : st.label}
+                </span>
                 <div className="min-w-0 flex-1">
                   {e.origin === "hook" && (
                     <span className="mr-2 rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
@@ -242,6 +268,7 @@ export function Timeline({
                 {eventNodes[e.id] && <ShowInGraph eventId={e.id} />}
               </div>
             </li>,
+            ...(warningsAfter.get(e.id) ?? []).map((w) => <TestWarningRow key={`tw-${w.kind}-${e.id}`} warning={w} />),
           ];
         })}
         {insights && insights.end.status !== "unknown" && (

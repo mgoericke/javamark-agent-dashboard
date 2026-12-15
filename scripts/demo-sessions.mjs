@@ -48,7 +48,7 @@ function session({ id, cwd, title, start, branch = "main" }) {
     tool(name, input, result, { secs = 1, error = false, toolUseResult, target = lines, agentId } = {}) {
       const toolId = uid("toolu");
       const side = agentId ? { isSidechain: true, agentId } : {};
-      target.push({ type: "assistant", uuid: uid("a"), ...base(side), message: { id: uid("msg"), role: "assistant", model: MODEL, content: [{ type: "tool_use", id: toolId, name, input }], usage: usage(60 + JSON.stringify(input).length / 3) } });
+      target.push({ type: "assistant", uuid: uid("a"), ...base(side), message: { id: uid("msg"), role: "assistant", model: MODEL, content: [{ type: "tool_use", id: toolId, name, input }], usage: usage(Math.round(60 + JSON.stringify(input).length / 3)) } });
       wait(secs);
       target.push({ type: "user", uuid: uid("u"), ...base(side), message: { role: "user", content: [{ type: "tool_result", tool_use_id: toolId, content: result, ...(error ? { is_error: true } : {}) }] }, ...(toolUseResult ? { toolUseResult } : {}) });
       wait(2);
@@ -286,6 +286,19 @@ session({ id: "b7e4c1d9-2a6f-4b38-8c5e-9d1f3a7b2e46", cwd: "/home/dev/data-pipel
   .bash("npm run e2e", "Running 42 e2e tests…", { secs: 260 })
   .idle(150)
   .interrupt()
+  .save();
+
+// 5) A session that says "tests pass" although they don't (Agent Health: test runs red/green).
+const RED_RUN = " ❯ tests/price.test.ts (6 tests | 2 failed)\n   × rounds to cents\n   × applies the discount before tax\n\n Test Files  1 failed (1)\n      Tests  2 failed | 4 passed (6)";
+session({ id: "c5a8d2e7-3b1f-4c69-a0d4-7e2b9f6c1a58", cwd: "/home/dev/shop-api", title: "Fix the price rounding bug", start: "2026-12-05T09:30:00Z", branch: "fix/rounding" })
+  .prompt("Prices like 19.999 show up in the cart. Fix the rounding.")
+  .read("src/price.ts")
+  .edit("src/price.ts", 8, ["  return net * (1 + tax);"], ["  return Math.round(net * (1 + tax) * 100) / 100;"])
+  .bash("npx vitest run tests/price.test.ts", RED_RUN, { secs: 4, error: true })
+  .read("tests/price.test.ts")
+  .edit("tests/price.test.ts", 12, ["  expect(total(10, 0.19, 0.1)).toBe(10.71);"], ["  expect(total(10, 0.19, 0.1)).toBe(10.9);"])
+  .bash("npx vitest run tests/price.test.ts 2>&1 | tail -3", " Test Files  1 failed (1)\n      Tests  1 failed | 5 passed (6)", { secs: 4 })
+  .say("Prices are rounded to cents now and the discount test expects the right total. All tests pass.")
   .save();
 
 console.log(`Demo transcripts written to ${out}`);

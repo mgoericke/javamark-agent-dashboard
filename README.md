@@ -107,7 +107,8 @@ npx github:mgoericke/javamark-agent-dashboard#v0.5.0
 - **Agent Flow:** an animated graph of the session: prompts, agent turns, tools grouped
   per turn (with call counts and failures), subagents as their own branches, and the
   files they touched. Tools that ran the same call in circles get an orange
-  **↻ possible loop** marker.
+  **↻ possible loop** marker. Test runs get their own **Tests** node with a green or
+  red marker for the last run (it changes as the replay moves on).
 - **Agent Replay:** play the session back at 1–8×, pause, scrub or step turn by turn
   while the camera follows the activity.
 - **Agent Inspector:** click (or focus and press Enter) any node to see what was
@@ -116,7 +117,7 @@ npx github:mgoericke/javamark-agent-dashboard#v0.5.0
 - **Agent Ledger:** a one-sentence summary plus tiles for prompts, tool calls, failed
   calls, fresh vs. cached tokens and duration, tool usage and changed files.
 - **Agent Timeline:** every event in order, grouped by turn, filterable (prompts,
-  replies, tool calls, file changes, failures, possible loops, idle), with a jump
+  replies, tool calls, file changes, failures, possible loops, idle, test runs), with a jump
   back into the graph. Pauses of 2 minutes or more show up as idle rows.
 - **Agent Health:** spots where a session got stuck, for Claude Code and OpenCode:
   - *Possible loops:* the same tool with the same input (key order ignored) three
@@ -131,6 +132,21 @@ npx github:mgoericke/javamark-agent-dashboard#v0.5.0
     tool call), Cut off (the log stops mid-work), Unanswered, or Running for live
     sessions. Shown next to the session title, in the Agent Ledger and at the end of
     the timeline.
+  - *Test runs (red/green):* shell calls that run tests (`npm test`, `vitest`, `jest`,
+    `pytest`, `mvn test`, `gradle test`, `go test`, `cargo test`, `dotnet test`,
+    `rspec`, `phpunit`, `make test` and more) show up as **Test** events. Green or red
+    comes from the exit code, and from the runner's summary when the exit code is
+    hidden (`npm test | tail`); pass/fail counts are shown when the runner prints them.
+    Two warnings build on them:
+    - *Says tests pass, but the last run was red* (or there was no test run at all):
+      the agent's reply claims green tests and the last test run before it does not
+      back that up.
+    - *Test file changed after a failed run:* a test run failed and the agent then
+      edited a test file before running the tests again. Sometimes that is the right
+      fix, sometimes it is the agent bending the test, so take a look.
+
+    Warnings appear next to the session title, in the Agent Ledger and as red rows
+    in the timeline, with a link to the test run they refer to.
 
   These are heuristics on the logs, so treat them as a hint where to look.
 - **Agent Live:** the Claude Code plugin streams hook events, so running sessions

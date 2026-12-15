@@ -6,11 +6,13 @@
  * - Idle gaps: stretches where nothing happened (waiting for the user, a silent
  *   model, or a long-running tool).
  * - Session end: how the session ended, as far as the log tells.
+ * - Test runs: red/green test runs and claims they don't back (see test-runs.ts).
  *
  * Everything works on the shared event schema, so Claude Code and OpenCode
  * sessions are treated alike.
  */
 import type { SessionEvent, ToolCallEvent } from "./schema";
+import { detectTestRuns, type TestInsights } from "./test-runs";
 
 /** A repeated identical call counts as a possible loop from this many calls on… */
 export const LOOP_MIN_REPEATS = 3;
@@ -75,6 +77,7 @@ export interface SessionInsights {
   end: SessionEnd;
   /** Sum of all idle gaps. */
   idleMs: number;
+  tests: TestInsights;
 }
 
 /** JSON with sorted keys, so `{a,b}` and `{b,a}` compare equal. */
@@ -257,5 +260,6 @@ export function analyzeSession(events: SessionEvent[], opts: { live?: boolean } 
     gaps,
     end: detectSessionEnd(events, opts.live),
     idleMs: gaps.filter((g) => g.kind !== "tool").reduce((a, g) => a + g.durationMs, 0),
+    tests: detectTestRuns(events),
   };
 }

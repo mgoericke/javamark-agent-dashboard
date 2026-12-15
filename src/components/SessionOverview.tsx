@@ -2,6 +2,7 @@ import type { SessionSummary } from "@/lib/schema";
 import { formatDuration, formatTokens, freshTokens, middleTruncate, shortPath, toolErrorCount, toolInputSummary } from "@/lib/format";
 import { IDLE_MIN_MS, type SessionInsights } from "@/lib/insights";
 import { EndBadge } from "./SessionEnd";
+import { TestStatusPill } from "./TestRuns";
 
 function Stat({
   label,
@@ -75,7 +76,8 @@ function groupFiles(files: string[], cwd?: string) {
 
 /** Agent Health: possible loops, idle time and how the session ended. */
 function Health({ insights, cwd }: { insights: SessionInsights; cwd?: string }) {
-  const { loops, gaps, end, idleMs } = insights;
+  const { loops, gaps, end, idleMs, tests } = insights;
+  const red = tests.runs.filter((r) => r.status === "fail").length;
   const idle = gaps.filter((g) => g.kind !== "tool");
   const slow = gaps.filter((g) => g.kind === "tool");
   return (
@@ -84,6 +86,40 @@ function Health({ insights, cwd }: { insights: SessionInsights; cwd?: string }) 
         <dt className="text-zinc-400">Ended</dt>
         <dd>
           <EndBadge end={end} withDetail />
+        </dd>
+        <dt className="text-zinc-400">Tests</dt>
+        <dd className="min-w-0 text-zinc-300">
+          {tests.runs.length === 0 ? (
+            <span>No test run detected</span>
+          ) : (
+            <>
+              <a href="#timeline-tests" className="underline decoration-zinc-600 underline-offset-4 hover:decoration-zinc-300">
+                <span className="font-semibold text-zinc-50">{plural(tests.runs.length, "run")}</span>
+                {red > 0 && <span className="text-red-300"> · {red} red</span>}
+              </a>
+              {tests.last && (
+                <div className="mt-1 flex min-w-0 items-center gap-2 text-xs">
+                  <span className="shrink-0 text-zinc-400">last</span>
+                  <TestStatusPill run={tests.last} />
+                  <span className="truncate font-mono text-zinc-400" title={tests.last.command}>
+                    {tests.last.runner}
+                  </span>
+                </div>
+              )}
+            </>
+          )}
+          {tests.warnings.length > 0 && (
+            <ul className="mt-1.5 space-y-1 text-xs">
+              {tests.warnings.slice(0, 4).map((w) => (
+                <li key={`${w.kind}-${w.eventId}`} className="text-red-300" title={w.detail}>
+                  <a href={`#ev-${w.eventId}`} className="hover:underline">
+                    ⚠ {w.label}
+                  </a>
+                </li>
+              ))}
+              {tests.warnings.length > 4 && <li className="text-zinc-500">+{tests.warnings.length - 4} more</li>}
+            </ul>
+          )}
         </dd>
         <dt className="text-zinc-400">Possible loops</dt>
         <dd className="min-w-0">
@@ -120,7 +156,9 @@ function Health({ insights, cwd }: { insights: SessionInsights; cwd?: string }) 
         </dd>
       </dl>
       <p className="mt-3 text-xs text-zinc-400">
-        A loop is the same tool called with the same input, with no file change in between. Heuristic, so check the timeline.
+        A loop is the same tool called with the same input, with no file change in between. Test runs are shell commands like npm
+        test, pytest, mvn test or go test; red/green comes from the exit code and the runner&apos;s summary. Heuristics, so check
+        the timeline.
       </p>
     </Panel>
   );

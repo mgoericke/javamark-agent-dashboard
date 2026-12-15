@@ -6,6 +6,7 @@
  */
 import type { SessionEvent } from "./schema";
 import { detectLoops } from "./insights";
+import { classifyTestRun, type TestStatus } from "./test-runs";
 
 export type FlowNodeKind = "prompt" | "agent" | "tool" | "subagent" | "file" | "turn";
 
@@ -28,6 +29,8 @@ export interface FlowNode {
   loop?: number;
   /** Ms since session start when that run reached the loop threshold. */
   loopAt?: number;
+  /** Test runs in this node (the "Tests" node), with the time their result was known. */
+  tests?: { at: number; status: TestStatus }[];
 }
 
 export interface FlowEdge {
@@ -52,6 +55,9 @@ export interface FlowGraph {
 const COL = { prompt: 0, agent: 300, tool: 600, subTool: 900, file: 1200 };
 const ROW = 74;
 /** Claude Code: Task/Agent; OpenCode: task (1.x) / subagent (2.x). */
+/** Shell calls that run tests are grouped into their own node. */
+export const TESTS_LABEL = "Tests";
+
 const SUBAGENT_TOOLS = new Set(["Task", "Agent", "task", "subagent"]);
 
 function shortPath(p: string, cwd?: string): string {
@@ -97,6 +103,7 @@ export function layoutFlow(graph: FlowGraph, collapsed: ReadonlySet<number> = ne
     sum.appearAt = Math.min(sum.appearAt, n.appearAt);
     sum.hits.push(...n.hits);
     sum.errors += n.errors;
+    if (n.tests) sum.tests = [...(sum.tests ?? []), ...n.tests].sort((a, b) => a.at - b.at);
     if (n.loop) {
       sum.loop = Math.max(sum.loop ?? 0, n.loop);
       sum.loopAt = Math.min(sum.loopAt ?? Infinity, n.loopAt ?? n.appearAt);
@@ -196,6 +203,14 @@ function buildFlow(events: SessionEvent[], cwd?: string) {
   const subagentByAgentId = new Map<string, FlowNode>();
   const unassignedSubagents: FlowNode[] = [];
 
+  /** Red/green marker data; a red run is not counted as a tool error, it has its own marker. */
+  const addTestRun = (node: FlowNode, status: TestStatus, e: { completedAt?: string }, t: number) => {
+    if (status === "running") return;
+    const at = e.completedAt ? Math.max(t, Date.parse(e.completedAt) - start) : t;
+    (node.tests ??= []).push({ at, status });
+    node.tests.sort((a, b) => a.at - b.at);
+  };
+
   const ensureAgent = (t: number) => {
     if (agent) return agent;
     turn++;
@@ -249,10 +264,12 @@ function buildFlow(events: SessionEvent[], cwd?: string) {
       if (e.kind === "tool_call") {
         if (SUBAGENT_TOOLS.has(e.name)) continue; // represented by the subagent node
         const a = ensureAgent(t);
-        const id = `tool:${turn}:${e.name}`;
-        const node = nodes.get(id) ?? addNode({ id, kind: "tool", label: e.name, appearAt: t, turn, parent: a.id });
+        const test = classifyTestRun(e, start);
+        const id = `tool:${turn}:${test ? TESTS_LABEL : e.name}`;
+        const node = nodes.get(id) ?? addNode({ id, kind: "tool", label: test ? TESTS_LABEL : e.name, appearAt: t, turn, parent: a.id });
         node.hits.push(t);
-        if (e.isError) node.errors++;
+        if (test) addTestRun(node, test.status, e, t);
+        else if (e.isError) node.errors++;
         toolNodeByCall.set(e.toolUseId, node);
         member(node.id, e);
         addEdge(a.id, node.id, t);
@@ -269,11 +286,14 @@ function buildFlow(events: SessionEvent[], cwd?: string) {
         }
       }
       if (sub && e.kind === "tool_call") {
-        const id = `${sub.id}:tool:${e.name}`;
+        const test = classifyTestRun(e, start);
+        const name = test ? TESTS_LABEL : e.name;
+        const id = `${sub.id}:tool:${name}`;
         const node =
-          nodes.get(id) ?? addNode({ id, kind: "tool", label: e.name, appearAt: t, turn: sub.turn, parent: sub.id });
+          nodes.get(id) ?? addNode({ id, kind: "tool", label: name, appearAt: t, turn: sub.turn, parent: sub.id });
         node.hits.push(t);
-        if (e.isError) node.errors++;
+        if (test) addTestRun(node, test.status, e, t);
+        else if (e.isError) node.errors++;
         toolNodeByCall.set(e.toolUseId, node);
         member(node.id, e);
         addEdge(sub.id, node.id, t);

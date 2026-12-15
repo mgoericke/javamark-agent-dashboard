@@ -16,6 +16,7 @@ import { SessionHotkeys } from "@/components/SessionHotkeys";
 import { buildFlowGraph } from "@/lib/graph";
 import { analyzeSession } from "@/lib/insights";
 import { EndBadge } from "@/components/SessionEnd";
+import { TestBadge } from "@/components/TestRuns";
 
 type SearchParams = PageProps<"/">["searchParams"];
 
@@ -100,6 +101,7 @@ async function Detail({ searchParams }: { searchParams: SearchParams }) {
               ↻ {insights.loops.length} possible loop{insights.loops.length === 1 ? "" : "s"}
             </a>
           )}
+          <TestBadge tests={insights.tests} />
           <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-zinc-300">{projectName(s.cwd)}</span>
           {s.gitBranch && <span className="font-mono">⎇ {s.gitBranch}</span>}
           <span>{formatDate(s.startedAt)}</span>
@@ -131,8 +133,9 @@ async function Detail({ searchParams }: { searchParams: SearchParams }) {
               <span className="text-xs font-normal text-zinc-400">
                 <span className="text-sky-300">❯ Prompt</span> → <span className="text-violet-300">✦ Agent</span> →{" "}
                 <span className="text-amber-300">⚙ Tools</span> / <span className="text-pink-300">⑂ Subagents</span> →{" "}
-                <span className="text-emerald-300">▤ Files</span> · <span className="text-orange-300">↻ possible loop</span> · click a
-                node for details
+                <span className="text-emerald-300">▤ Files</span> · <span className="text-orange-300">↻ possible loop</span> ·{" "}
+                <span className="text-emerald-300">●</span>/<span className="text-red-300">●</span> tests green/red · click a node for
+                details
               </span>
             </h3>
             <FlowReplay key={s.id} sessionId={s.id} graph={graph} />

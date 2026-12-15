@@ -257,7 +257,9 @@ class Builder {
     if (hit.cut) call.truncated = true;
     if (!t.running) {
       call.output = this.cap(call, t.output ?? "");
-      call.isError = t.isError;
+      // OpenCode reports a failing shell command as "completed" with its exit code in the metadata.
+      const exit = t.metadata.exit;
+      call.isError = t.isError || (t.name === "bash" && typeof exit === "number" && exit !== 0);
       if (t.end !== undefined) {
         call.completedAt = iso(t.end, t.start);
         if (t.end >= t.start) call.durationMs = t.end - t.start;
