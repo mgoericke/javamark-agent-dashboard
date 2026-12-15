@@ -27,6 +27,9 @@ describe("detectTestCommand", () => {
     ["uv run pytest -x", "pytest"],
     ["./mvnw -q test", "maven"],
     ["mvn clean verify", "maven"],
+    ["sh ./mvnw clean test", "maven"],
+    ["ls -d target; PORT=0 sh ./mvnw -q clean test 2>&1 | tail -50", "maven"],
+    ["bash -e ./gradlew test", "gradle"],
     ["./gradlew :app:test", "gradle"],
     ["go test ./...", "go test"],
     ["cargo nextest run", "cargo nextest"],
@@ -39,7 +42,7 @@ describe("detectTestCommand", () => {
     expect(detectTestCommand(cmd)).toBe(runner);
   });
 
-  it.each(["git commit -m 'npm test passes'", "ls tests/", "cat src/test/Foo.java", "npm install", "echo test", "grep -r pytest ."])(
+  it.each(["git commit -m 'npm test passes'", "ls tests/", "cat src/test/Foo.java", "npm install", "echo test", "grep -r pytest .", "sh ./deploy.sh test", "sh ./mvnw -q compile"])(
     "ignores %s",
     (cmd) => {
       expect(detectTestCommand(cmd)).toBeUndefined();
@@ -82,6 +85,20 @@ describe("claimsTestsPass", () => {
 });
 
 describe("detectTestRuns", () => {
+  it("does not blame the tests for a failing command after them", () => {
+    const ok = "Tests run: 3, Failures: 0, Errors: 0\nBUILD SUCCESS";
+    const status = (cmd: string, out: string) => detectTestRuns([bash("t", 1, cmd, out, true)]).runs[0].status;
+    expect(status("sh ./mvnw clean verify > b.log; grep BUILD b.log\nlsof -iTCP:18099", ok)).toBe("pass");
+    // Nothing ran after the tests, or it only ran because they passed or failed: the exit code counts.
+    expect(status("./mvnw verify", ok)).toBe("fail");
+    expect(status("./mvnw verify 2>&1 | tee b.log", ok)).toBe("fail");
+    expect(status("./mvnw verify;\n", ok)).toBe("fail");
+    expect(status("./mvnw verify && npm test", ok)).toBe("fail");
+    // Without a green summary the exit code counts as well.
+    expect(status("./mvnw verify; lsof -i", "")).toBe("fail");
+    expect(status("./mvnw verify; lsof -i", "BUILD FAILURE")).toBe("fail");
+  });
+
   it("classifies runs red and green from exit code and summary", () => {
     const { runs, last } = detectTestRuns([
       prompt("p", 0),

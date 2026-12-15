@@ -87,14 +87,15 @@ const RUNNERS: { re: RegExp; name: (m: RegExpMatchArray) => string }[] = [
   { re: /^make\s+(?:\S+\s+)*(test|check)(?:\s|$)/, name: () => "make test" },
 ];
 
-/** Strips `FOO=1`, `timeout 60`, `time` etc. in front of a command. */
+/** Strips `FOO=1`, `timeout 60`, `time`, `sh` (as in `sh ./mvnw test`) etc. in front of a command. */
 function stripPrefix(segment: string): string {
   let s = segment.trim().replace(/^[({]\s*/, "");
   for (;;) {
     const next = s
       .replace(/^(?:[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|\S*)\s+)+/, "")
       .replace(/^(?:env|time|nice|command|exec|sudo|xvfb-run)\s+/, "")
-      .replace(/^timeout\s+(?:-\S+\s+)*\S+\s+/, "");
+      .replace(/^timeout\s+(?:-\S+\s+)*\S+\s+/, "")
+      .replace(/^(?:sh|bash|zsh|dash)\s+(?:-[a-z]+\s+)*(?=[\w./])/, "");
     if (next === s) return s;
     s = next;
   }
@@ -111,6 +112,13 @@ export function detectTestCommand(command: string): string | undefined {
     }
   }
   return undefined;
+}
+
+/** True if another command runs after the last test run whatever its result, so the exit code is not the tests'. */
+function exitCodeIsFromLaterCommand(command: string): boolean {
+  const statements = command.split(/(?<!\\)[;\n]/).filter((s) => s.trim() && !/^\s*#/.test(s));
+  const last = statements.findLastIndex((s) => detectTestCommand(s) !== undefined);
+  return last >= 0 && last < statements.length - 1;
 }
 
 interface Outcome {
@@ -210,10 +218,12 @@ export function classifyTestRun(e: ToolCallEvent, sessionStart = 0): TestRun | u
   };
   if (e.output === undefined) return run;
   const parsed = parseTestOutput(e.output);
-  // A non-zero exit code always wins; a summary can still turn an exit-0 run red
+  // A non-zero exit code wins, unless the summary is green and the code comes from a
+  // later command (`mvn verify; lsof -i :8080`). A summary can still turn an exit-0 run red
   // (e.g. `npm test | tail` hides the exit code). Exit 0 without a summary is unknown,
   // since the run may have been cut short or printed nothing useful.
-  run.status = e.isError || parsed.status === "fail" ? "fail" : parsed.status === "pass" ? "pass" : "unknown";
+  const failed = e.isError && !(parsed.status === "pass" && exitCodeIsFromLaterCommand(command));
+  run.status = failed || parsed.status === "fail" ? "fail" : parsed.status === "pass" ? "pass" : "unknown";
   if (parsed.passed !== undefined) run.passed = parsed.passed;
   if (parsed.failed !== undefined) run.failed = parsed.failed;
   return run;
