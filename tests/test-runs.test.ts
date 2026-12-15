@@ -99,6 +99,19 @@ describe("detectTestRuns", () => {
     expect(last?.eventId).toBe("t3");
   });
 
+  it("shows an exit-0 run without a summary as unknown, which neither backs nor breaks a claim", () => {
+    const { runs, warnings, last } = detectTestRuns([
+      prompt("p", 0),
+      bash("t1", 1, "npm test", RED, true),
+      bash("t2", 3, "npm run e2e", "Running 42 e2e tests…"),
+      reply("r", 5, "All tests pass."),
+    ]);
+    expect(runs.map((r) => r.status)).toEqual(["fail", "unknown"]);
+    expect(last?.eventId).toBe("t2");
+    expect(warnings.map((w) => [w.kind, w.runEventId])).toEqual([["claim-red", "t1"]]);
+    expect(detectTestRuns([prompt("p", 0), bash("t", 1, "npm run e2e", "Running…"), reply("r", 2, "Tests pass.")]).warnings).toEqual([]);
+  });
+
   it("warns when the agent says green but the last run was red", () => {
     const { warnings } = detectTestRuns([
       prompt("p", 0),

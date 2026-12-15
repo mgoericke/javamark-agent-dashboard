@@ -247,7 +247,7 @@ export function Timeline({
                 </span>
                 <span
                   className={`w-16 shrink-0 text-[11px] font-semibold uppercase tracking-wide ${
-                    test ? (test.status === "fail" ? "text-red-300" : "text-emerald-300") : st.text
+                    test ? (test.status === "fail" ? "text-red-300" : test.status === "pass" ? "text-emerald-300" : "text-zinc-300") : st.text
                   }`}
                 >
                   {test ? "Test" : st.label}

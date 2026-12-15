@@ -34,7 +34,7 @@ type NodeData = Record<string, unknown> &
     /** The node's possible loop has happened by the replay cursor. */
     looping: boolean;
     /** Tests node: result of the last test run by the replay cursor, and the counts so far. */
-    testStatus?: "pass" | "fail";
+    testStatus?: "pass" | "fail" | "unknown";
     testRuns: number;
     testFails: number;
   };
@@ -133,11 +133,11 @@ const AgentNode = memo(function AgentNode({ data }: NodeProps<FlowRFNode>) {
           {data.sublabel && data.kind !== "file" && <div className="mt-0.5 truncate text-[11px] text-zinc-300">{data.sublabel}</div>}
           {data.testStatus && (
             <div
-              className={`mt-1 flex items-center gap-1.5 text-[11px] font-medium ${data.testStatus === "pass" ? "text-emerald-300" : "text-red-300"}`}
+              className={`mt-1 flex items-center gap-1.5 text-[11px] font-medium ${data.testStatus === "pass" ? "text-emerald-300" : data.testStatus === "fail" ? "text-red-300" : "text-zinc-300"}`}
               title={`${data.testRuns} test run${data.testRuns === 1 ? "" : "s"} so far, ${data.testFails} red`}
             >
-              <span className={`h-2 w-2 rounded-full ${data.testStatus === "pass" ? "bg-emerald-400" : "bg-red-400"}`} aria-hidden />
-              last run {data.testStatus === "pass" ? "green" : "red"}
+              <span className={`h-2 w-2 rounded-full ${data.testStatus === "pass" ? "bg-emerald-400" : data.testStatus === "fail" ? "bg-red-400" : "bg-zinc-400"}`} aria-hidden />
+              last run {data.testStatus === "pass" ? "green" : data.testStatus === "fail" ? "red" : "without result"}
               {data.testRuns > 1 && <span className="font-normal text-zinc-400">· {data.testFails}/{data.testRuns} red</span>}
             </div>
           )}
@@ -538,7 +538,8 @@ export function FlowReplay({ graph: rawGraph, sessionId }: { graph: FlowGraph; s
       const canCollapse = n.kind === "prompt" && n.turn !== undefined && !replaying;
       const looping = n.loop !== undefined && cursor >= (n.loopAt ?? 0);
       const runs = n.tests?.filter((r) => r.at <= cursor) ?? [];
-      const testStatus = runs.at(-1)?.status === "fail" ? "fail" : runs.length ? "pass" : undefined;
+      const lastRun = runs.at(-1)?.status;
+      const testStatus = lastRun === "fail" || lastRun === "pass" || lastRun === "unknown" ? lastRun : undefined;
       const testFails = runs.filter((r) => r.status === "fail").length;
       const key = `${visible}|${active}|${count}|${isPicked}|${wow}|${canCollapse}|${looping}|${runs.length}|${testStatus}`;
       const hit = cache.get(n.id);

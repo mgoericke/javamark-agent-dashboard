@@ -16,7 +16,8 @@
  */
 import type { FileChangeEvent, SessionEvent, ToolCallEvent } from "./schema";
 
-export type TestStatus = "pass" | "fail" | "running";
+/** "unknown": exit code 0, but no runner summary that says how the tests went. */
+export type TestStatus = "pass" | "fail" | "unknown" | "running";
 
 export interface TestRun {
   /** Tool call event id. */
@@ -210,8 +211,9 @@ export function classifyTestRun(e: ToolCallEvent, sessionStart = 0): TestRun | u
   if (e.output === undefined) return run;
   const parsed = parseTestOutput(e.output);
   // A non-zero exit code always wins; a summary can still turn an exit-0 run red
-  // (e.g. `npm test | tail` hides the exit code).
-  run.status = e.isError || parsed.status === "fail" ? "fail" : "pass";
+  // (e.g. `npm test | tail` hides the exit code). Exit 0 without a summary is unknown,
+  // since the run may have been cut short or printed nothing useful.
+  run.status = e.isError || parsed.status === "fail" ? "fail" : parsed.status === "pass" ? "pass" : "unknown";
   if (parsed.passed !== undefined) run.passed = parsed.passed;
   if (parsed.failed !== undefined) run.failed = parsed.failed;
   return run;
@@ -313,7 +315,8 @@ export function detectTestRuns(events: SessionEvent[]): TestInsights {
     let last: TestRun | undefined;
     for (const f of finished) {
       if (f.t > t) break;
-      last = f.run;
+      // Runs without a known result neither back nor contradict a claim.
+      if (f.run.status !== "unknown") last = f.run;
     }
     return last;
   };
@@ -324,7 +327,7 @@ export function detectTestRuns(events: SessionEvent[]): TestInsights {
     if (!claim) return;
     const t = Date.parse(claim.timestamp) - start;
     const last = lastBefore(t);
-    if (!last) {
+    if (!finished.some((f) => f.t <= t)) {
       warnings.push({
         kind: "claim-untested",
         eventId: claim.id,

@@ -137,6 +137,8 @@ npx github:mgoericke/javamark-agent-dashboard#v0.5.0
     `rspec`, `phpunit`, `make test` and more) show up as **Test** events. Green or red
     comes from the exit code, and from the runner's summary when the exit code is
     hidden (`npm test | tail`); pass/fail counts are shown when the runner prints them.
+    A run that exits with 0 but prints no summary the dashboard recognizes is shown
+    as **no result** (gray), not green.
     Two warnings build on them:
     - *Says tests pass, but the last run was red* (or there was no test run at all,
       or files changed after the last green run): the agent's reply claims green

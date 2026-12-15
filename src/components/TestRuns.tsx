@@ -14,6 +14,17 @@ export function TestStatusPill({ run, withCounts = true }: { run: TestRun; withC
   if (run.status === "running") {
     return <span className="rounded bg-zinc-700/50 px-1.5 py-0.5 text-zinc-200">● running</span>;
   }
+  if (run.status === "unknown") {
+    return (
+      <span
+        className="inline-flex items-center gap-1 rounded bg-zinc-700/40 px-1.5 py-0.5 font-medium text-zinc-300 ring-1 ring-zinc-600"
+        title="Exit code 0, but the output has no test summary, so the result is unknown"
+      >
+        <span className="h-1.5 w-1.5 rounded-full bg-zinc-400" aria-hidden />
+        no result
+      </span>
+    );
+  }
   const pass = run.status === "pass";
   return (
     <span
@@ -42,7 +53,7 @@ export function TestBadge({ tests }: { tests: TestInsights }) {
       </a>
     );
   }
-  if (!tests.last) return null;
+  if (!tests.last || tests.last.status === "unknown" || tests.last.status === "running") return null;
   const pass = tests.last.status === "pass";
   return (
     <a
