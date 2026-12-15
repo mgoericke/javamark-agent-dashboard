@@ -326,8 +326,10 @@ function buildFlow(events: SessionEvent[], cwd?: string) {
     if (n.kind === "agent") n.sublabel = `${n.hits.length} repl${n.hits.length === 1 ? "y" : "ies"}`;
   }
   const all = [...nodes.values()];
-  const steps = [...new Set([...all.flatMap((n) => [n.appearAt, ...n.hits])])].sort((a, b) => a - b);
-  const end = events.length ? Date.parse(events.at(-1)!.timestamp) - start : 0;
+  // Test results arrive after their call started; they are steps too, so a run at the
+  // very end of a session still gets its red/green marker in the replay.
+  const steps = [...new Set([...all.flatMap((n) => [n.appearAt, ...n.hits, ...(n.tests ?? []).map((r) => r.at)])])].sort((a, b) => a - b);
+  const end = Math.max(events.length ? Date.parse(events.at(-1)!.timestamp) - start : 0, steps.at(-1) ?? 0);
   const graph: FlowGraph = { nodes: all, edges: [...edges.values()], steps, durationMs: end, turns: turn + 1 };
   return { graph, members };
 }

@@ -193,4 +193,12 @@ describe("detectTestRuns", () => {
     expect(tests?.errors).toBe(0);
     expect(nodes.find((n) => n.id === "tool:0:Bash")?.hits).toHaveLength(1);
   });
+
+  it("adds the result of a test run at the end of the session as a replay step", () => {
+    const graph = buildFlowGraph([prompt("p", 0), bash("t1", 1, "npm test", RED, true)]);
+    const node = graph.nodes.find((n) => n.id === "tool:0:Tests");
+    expect(node?.tests).toEqual([{ at: 2000, status: "fail" }]);
+    expect(graph.steps.at(-1)).toBe(2000);
+    expect(graph.durationMs).toBe(2000);
+  });
 });
