@@ -172,7 +172,7 @@ const GLOW_COLOR: Record<FlowNodeKind, string> = {
   turn: "rgba(167,139,250,0.9)",
 };
 
-/** Agent Pulse (preview: particles, pulsing): remembered per browser, off for prefers-reduced-motion. */
+/** Pulse effects in Agent Flow (particles, pulsing): remembered per browser, off for prefers-reduced-motion. The second-screen view is Agent Pulse (/pulse). */
 function useWowMode(): [boolean, (v: boolean) => void, boolean] {
   const [state, setState] = useState<{ wow: boolean; reduced: boolean }>({ wow: false, reduced: false });
   useEffect(() => {
@@ -351,7 +351,7 @@ const SHORTCUTS: [string, string][] = [
   ["⇧ ← →", "Previous / next turn"],
   ["1 – 4", "Speed 1× / 2× / 4× / 8×"],
   ["C", "Camera follows activity"],
-  ["W", "Agent Pulse effects on / off"],
+  ["W", "Pulse effects on / off"],
   ["F", "Fullscreen"],
   ["Enter", "Open the focused node"],
   ["Esc", "Close details, leave fullscreen"],
@@ -365,7 +365,7 @@ const PIECES: [string, string][] = [
   ["Agent Ledger", "tokens, calls, failures, tools"],
   ["Agent Timeline", "every event, with diffs"],
   ["Agent Live", "hooks + plugin for live updates"],
-  ["Agent Pulse", "particle effects (preview)"],
+  ["Agent Pulse", "second-screen view (/pulse); ✦ Pulse here: particle effects"],
 ];
 
 function HelpPopover({ onClose }: { onClose: () => void }) {
@@ -883,7 +883,7 @@ export function FlowReplay({ graph: rawGraph, sessionId }: { graph: FlowGraph; s
           disabled={reducedMotion}
           aria-pressed={wowSetting}
           className={`${ctl(wowSetting)} disabled:opacity-40`}
-          title={reducedMotion ? "Off: your system prefers reduced motion" : "Agent Pulse (preview): particles and pulse while playing and in fullscreen (W)"}
+          title={reducedMotion ? "Off: your system prefers reduced motion" : "Pulse effects: particles and pulse while playing and in fullscreen (W)"}
         >
           ✦ Pulse
         </button>

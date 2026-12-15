@@ -191,9 +191,27 @@ the version with `npm version <x.y.z> --no-git-tag-version` (it also updates
 - **Agent Live:** the Claude Code plugin streams hook events, so running sessions
   update while the agent works (transcript polling works without it, just slower).
   OpenCode sessions update from its database every 1.5 s.
-- **Agent Pulse** *(preview, early version)*: particles along the edges and pulsing
-  active nodes while a replay runs or in fullscreen; toggle with `W`. A second-screen
-  mode is coming next.
+- **Agent Pulse:** a calm, full-screen view of what your agents are doing right now,
+  made for a second screen. Open it with **✦ Agent Pulse** in the sidebar (or
+  **✦ Open in Agent Pulse** on a session) or go to `http://127.0.0.1:3737/pulse`.
+  Every live session is a glowing core that breathes faster while the agent is busy
+  and dims while it waits or after it ended. The files it works on orbit the core
+  (green: changed, gray: only read); an edit flies out to its file, a read streams back
+  in. Tests sit below the core and end in a green or red wave; the ring around the core
+  shows the last test runs. An orange dashed ring marks Agent Health warnings (possible
+  loop, a "tests pass" claim the runs don't back). A small card per session shows what
+  the agent is running, tokens and calls per minute, files, errors and the health
+  chips; a ticker at the bottom lists the latest events. Up to six live sessions sit
+  side by side and appear on their own; with nothing live it shows the most recent
+  session. `F` fullscreen, `H` hides the cards, `Space` pauses the motion. It keeps the
+  screen awake while a session is live and stays still if your system prefers reduced
+  motion. `?s=<session id>` pins one session, `?project=` filters like the dashboard.
+
+  ![Agent Pulse: two live sessions as glowing cores with their files in orbit, test results and a possible-loop ring](docs/screenshots/09-agent-pulse.gif)
+
+  Inside the dashboard, `W` (or the **✦ Pulse** button in Agent Flow) still adds the
+  particles along the edges and the pulsing active nodes while a replay runs or in
+  fullscreen.
 
 On wide screens (about 1920 px and up) Agent Flow and Agent Timeline sit side by side;
 drag the divider (or focus it and use ←/→, double-click to reset) to share the
@@ -214,7 +232,7 @@ duration, failed calls and a LIVE badge; `J` / `K` switch sessions.
 | `Shift` + `←` `→` | Previous / next turn |
 | `1`–`4` | Speed 1× / 2× / 4× / 8× |
 | `C` | Camera follows the activity |
-| `W` | Agent Pulse on / off |
+| `W` | Pulse effects in Agent Flow on / off |
 | `F` | Fullscreen |
 | `Esc` | Close details, leave fullscreen |
 | `J` `K` | Next / previous session |
@@ -318,6 +336,7 @@ Built with [Next.js](https://nextjs.org), [React Flow](https://reactflow.dev),
 | `POST /api/events` | Receives Claude Code hook payloads |
 | `GET /api/events?sessionId=…&since=<seq>` | Stored live events, incrementally |
 | `GET /api/stream` | Server-Sent Events: `live`, `session-updated`, `ping`; `?project=` limits them to one project |
+| `GET /api/pulse` | Agent Pulse snapshot: the live sessions (or the most recent one) with their latest events, files in orbit, rates and Agent Health; `?project=`, `?s=<id>` pins one, `?max=` (1–6) |
 | `GET /api/health` | `{ app, ok }` |
 
 ## Development
@@ -326,6 +345,7 @@ Built with [Next.js](https://nextjs.org), [React Flow](https://reactflow.dev),
 npm install
 npm run dev        # http://127.0.0.1:3737
 npm run demo       # demo sessions only, http://127.0.0.1:3738
+npm run demo:live  # two made-up sessions playing live, http://127.0.0.1:3740/pulse
 npm test
 npm run lint
 npm run typecheck
@@ -342,6 +362,12 @@ Health at work:
   expected value in the test after a failure, "all tests pass" on a red run, a green
   run after the user objects (the agent reverts its test change, which is not
   flagged), and finally "tests are green" after a change that was never tested.
+
+`npm run demo:live` streams two made-up Claude Code sessions into `.demo/live` in real
+time (a coupon feature with a red and a green test run and a subagent, and a build fix
+that runs into a possible loop) and starts over a little after they finish, so Agent
+Live and Agent Pulse have something to show. `node scripts/demo-live.mjs <dir> --speed 4`
+plays them faster.
 
 ## License
 

@@ -33,6 +33,7 @@
     "version": "node scripts/sync-plugin-version.mjs && git add plugin/.claude-plugin/plugin.json .claude-plugin/marketplace.json",
     "version:check": "node scripts/sync-plugin-version.mjs --check",
     "demo": "node scripts/demo-sessions.mjs .demo/projects && node scripts/demo-opencode.mjs .demo/opencode && OPENCODE_DATA_DIR=.demo/opencode CLAUDE_PROJECTS_DIR=.demo/projects AGENT_DASHBOARD_HOME=.demo/home AGENT_DASHBOARD_DIST_DIR=.demo/next next dev -H 127.0.0.1 -p 3738",
+    "demo:live": "node scripts/demo-live.mjs .demo/live/projects & AGENT_DASHBOARD_OPENCODE=0 CLAUDE_PROJECTS_DIR=.demo/live/projects AGENT_DASHBOARD_HOME=.demo/live/home AGENT_DASHBOARD_DIST_DIR=.demo/next-live next dev -H 127.0.0.1 -p 3740",
     "stress": "node scripts/stress-sessions.mjs .demo/stress/projects && AGENT_DASHBOARD_OPENCODE=0 CLAUDE_PROJECTS_DIR=.demo/stress/projects AGENT_DASHBOARD_HOME=.demo/stress/home AGENT_DASHBOARD_DIST_DIR=.demo/next-stress next dev -H 127.0.0.1 -p 3739"
   },
   "dependencies": {

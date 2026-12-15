@@ -110,6 +110,14 @@ async function Detail({ searchParams }: { searchParams: SearchParams }) {
           <span className="font-mono text-zinc-500" title={`Session ${s.id}`}>
             · {s.id.slice(0, s.source === "opencode" ? 14 : 8)}
           </span>
+          <a
+            href={`/pulse?s=${encodeURIComponent(s.id)}`}
+            target="agent-pulse"
+            className="ml-auto text-violet-300 hover:text-violet-200"
+            title="Watch this session in Agent Pulse (opens in its own window, e.g. for a second screen)"
+          >
+            ✦ Open in Agent Pulse
+          </a>
         </div>
         <h2 className="mt-2 text-2xl font-semibold tracking-tight text-zinc-50">{s.title}</h2>
         {Boolean(s.truncatedEvents || s.omittedLines) && (
@@ -164,7 +172,17 @@ export default function Home({ searchParams }: PageProps<"/">) {
           <h1 className="text-lg font-semibold tracking-tight">
             <span className="text-zinc-500">javamark</span> agent<span className="text-violet-400">·</span>dashboard
           </h1>
-          <p className="text-xs text-zinc-400">What is my coding agent doing?</p>
+          <p className="flex items-center justify-between gap-2 text-xs text-zinc-400">
+            What is my coding agent doing?
+            <a
+              href="/pulse"
+              target="agent-pulse"
+              className="shrink-0 rounded-md border border-violet-500/30 bg-violet-500/10 px-2 py-0.5 font-medium text-violet-200 hover:border-violet-400/60"
+              title="Agent Pulse: live sessions at a glance, made for a second screen (opens in its own window)"
+            >
+              ✦ Agent Pulse
+            </a>
+          </p>
           <p className="mt-0.5 font-mono text-[10px] text-zinc-500" title="Version · commit · build">
             {buildInfo().label}
           </p>
