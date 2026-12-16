@@ -18,6 +18,7 @@ import {
 import { AnimatePresence, motion } from "motion/react";
 import { createContext, memo, use, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { layoutFlow, type FlowGraph, type FlowNode, type FlowNodeKind } from "@/lib/graph";
+import { flowViewport, isLongGraph, type FlowView } from "@/lib/flow-view";
 import { formatClock } from "@/lib/format";
 import { ModelLabels } from "./ModelTrail";
 import { KIND_TITLE, NodeDetailPanel } from "./NodeDetailPanel";
@@ -119,7 +120,7 @@ const AgentNode = memo(function AgentNode({ data }: NodeProps<FlowRFNode>) {
               </motion.span>
             )}
             {data.errors > 0 && (
-              <span className="rounded bg-red-500/20 px-1 font-mono text-[11px] text-red-300" title={`${data.errors} failed`}>
+              <span className="shrink-0 whitespace-nowrap rounded bg-red-500/20 px-1 font-mono text-[11px] text-red-300" title={`${data.errors} failed`}>
                 {data.errors} failed
               </span>
             )}
@@ -199,30 +200,28 @@ function useWowMode(): [boolean, (v: boolean) => void, boolean] {
  * Camera. While following, the viewport glides toward a goal with an exponential
  * ease in one requestAnimationFrame loop (no overlapping viewport animations), and
  * the goal only moves when the active node leaves a comfortable inner area, so the
- * camera doesn't chase every single event. Otherwise it shows the whole graph
- * (on load, on fullscreen changes and when a replay ends).
+ * camera doesn't chase every single event. Otherwise it keeps the chosen view (see
+ * `flowViewport`) as the graph grows or its area is resized, until the user moves it.
  */
 function Camera({
   target,
   follow,
   fullscreen,
-  overview,
+  view,
   center,
   box,
 }: {
   target?: { x: number; y: number };
   follow: boolean;
   fullscreen: boolean;
-  overview: number;
+  /** Undefined: the user moved the camera, leave it alone. */
+  view?: { x: number; y: number; zoom: number };
   center?: { x: number; y: number; nonce: number };
   box: RefObject<HTMLDivElement | null>;
 }) {
-  const { setViewport, getViewport, fitView } = useReactFlow();
+  const { setViewport, getViewport, viewportInitialized } = useReactFlow();
   const goal = useRef<{ x: number; y: number; zoom: number } | null>(null);
-  const followRef = useRef(follow);
-  useEffect(() => {
-    followRef.current = follow;
-  }, [follow]);
+  const placed = useRef(false);
   const y = target?.y;
 
   useEffect(() => {
@@ -265,34 +264,15 @@ function Camera({
     return () => cancelAnimationFrame(raf);
   }, [follow, getViewport, setViewport]);
 
+  const vx = view?.x;
+  const vy = view?.y;
+  const vz = view?.zoom;
   useEffect(() => {
-    if (follow) return;
-    const id = setTimeout(() => void fitView({ padding: 0.08, maxZoom: 1, duration: 350 }), 60);
-    return () => clearTimeout(id);
-  }, [fullscreen, follow, overview, fitView]);
-
-  // Refit when the graph area changes size (window, splitter, layout switch).
-  useEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    let last = { w: el.clientWidth, h: el.clientHeight };
-    let id: ReturnType<typeof setTimeout> | undefined;
-    const ro = new ResizeObserver(() => {
-      const w = el.clientWidth;
-      const h = el.clientHeight;
-      if (Math.abs(w - last.w) < 24 && Math.abs(h - last.h) < 24) return;
-      last = { w, h };
-      clearTimeout(id);
-      id = setTimeout(() => {
-        if (!followRef.current) void fitView({ padding: 0.08, maxZoom: 1, duration: 250 });
-      }, 150);
-    });
-    ro.observe(el);
-    return () => {
-      ro.disconnect();
-      clearTimeout(id);
-    };
-  }, [box, fitView]);
+    if (follow || !viewportInitialized || vx === undefined || vy === undefined || vz === undefined) return;
+    // The first placement is instant, so the page doesn't open with a camera flight.
+    void setViewport({ x: vx, y: vy, zoom: vz }, { duration: placed.current ? 350 : 0 });
+    placed.current = true;
+  }, [follow, viewportInitialized, vx, vy, vz, setViewport]);
 
   useEffect(() => {
     if (!center) return;
@@ -303,6 +283,32 @@ function Camera({
     );
   }, [center, setViewport, box]);
   return null;
+}
+
+/** Size of an element; small changes are ignored. */
+function useBoxSize(box: RefObject<HTMLDivElement | null>) {
+  const [size, setSize] = useState<{ w: number; h: number }>();
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    let id: ReturnType<typeof setTimeout> | undefined;
+    const read = () =>
+      setSize((s) => {
+        const next = { w: el.clientWidth, h: el.clientHeight };
+        return s && Math.abs(next.w - s.w) < 24 && Math.abs(next.h - s.h) < 24 ? s : next;
+      });
+    read();
+    const ro = new ResizeObserver(() => {
+      clearTimeout(id);
+      id = setTimeout(read, 150);
+    });
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      clearTimeout(id);
+    };
+  }, [box]);
+  return size;
 }
 
 /** Fullscreen via the Fullscreen API, falling back to a fixed overlay. */
@@ -339,6 +345,8 @@ function useFullscreen() {
   const exitOverlay = useCallback(() => setOverlay(false), []);
   return { ref, active: native || overlay, overlay, toggle, exitOverlay };
 }
+/** Height of the bar with the view switch (`h-9`). */
+const VIEW_BAR = 36;
 const SPEEDS = [1, 2, 4, 8];
 const NONE = new Set<number>();
 
@@ -443,16 +451,18 @@ export function FlowReplay({ graph: rawGraph, sessionId }: { graph: FlowGraph; s
       setCollapsed((c) => new Set([...c, ...Array.from({ length: Math.max(0, rawGraph.turns - KEEP_OPEN) }, (_, i) => i).filter((t) => t >= prevTurns - KEEP_OPEN)]));
     }
   }
-  const toggleTurn = useCallback(
-    (turn: number) =>
-      setCollapsed((c) => {
-        const next = new Set(c);
-        if (next.has(turn)) next.delete(turn);
-        else next.add(turn);
-        return next;
-      }),
-    [],
-  );
+  // "auto": the whole session while it stays readable, else the newest turns.
+  // Undefined once the user moved the camera.
+  const [view, setView] = useState<FlowView | undefined>("auto");
+  const toggleTurn = useCallback((turn: number) => {
+    setView(undefined); // keep the clicked turn where it is
+    setCollapsed((c) => {
+      const next = new Set(c);
+      if (next.has(turn)) next.delete(turn);
+      else next.add(turn);
+      return next;
+    });
+  }, []);
 
   // Replay steps don't depend on the layout, so the cursor is computed from the raw graph.
   const last = rawGraph.steps.length - 1;
@@ -464,13 +474,20 @@ export function FlowReplay({ graph: rawGraph, sessionId }: { graph: FlowGraph; s
   const [wowSetting, setWow, reducedMotion] = useWowMode();
   const [follow, setFollow] = useState(false);
   const [followHint, setFollowHint] = useState(false);
-  const [overview, setOverview] = useState(0);
   // Side-by-side layout: the graph fills its column instead of a fixed height.
   const fill = useWideLayout();
   const [center, setCenterOn] = useState<{ id: string; nonce: number }>();
   const { ref: fsRef, active: isFull, overlay, toggle: toggleFullscreen, exitOverlay } = useFullscreen();
   const returnFocus = useRef<string | undefined>(undefined);
   const boxRef = useRef<HTMLDivElement>(null);
+  // Graph plus view switch. Measured as one, so showing the switch can't change the answer to "is it long?".
+  const areaRef = useRef<HTMLDivElement>(null);
+  const area = useBoxSize(areaRef);
+  const [prevFull, setPrevFull] = useState(isFull);
+  if (prevFull !== isFull) {
+    setPrevFull(isFull);
+    setView("auto");
+  }
 
   // Keep showing the newest state when live updates add steps, unless replaying.
   const [prevLast, setPrevLast] = useState(last);
@@ -511,7 +528,7 @@ export function FlowReplay({ graph: rawGraph, sessionId }: { graph: FlowGraph; s
       if (step + 1 >= last) {
         setPlaying(false);
         setFollow(false);
-        setOverview((o) => o + 1);
+        setView("auto");
       }
     }, 450 / speed);
     return () => clearTimeout(id);
@@ -604,6 +621,13 @@ export function FlowReplay({ graph: rawGraph, sessionId }: { graph: FlowGraph; s
     return low;
   }, [graph.nodes, cursor]);
 
+  const isLong = useMemo(() => !!area && isLongGraph(graph, { w: area.w, h: area.h - VIEW_BAR }), [graph, area]);
+  const shown = view === "auto" ? (isLong ? "latest" : "all") : view;
+  const viewport = useMemo(
+    () => (area && shown ? flowViewport(graph, { w: area.w, h: area.h - (isLong ? VIEW_BAR : 0) }, shown, focus?.turn) : undefined),
+    [graph, area, isLong, shown, focus?.turn],
+  );
+
   const centerTarget = useMemo(() => {
     if (!center) return undefined;
     const n = graph.nodes.find((x) => x.id === center.id);
@@ -669,6 +693,7 @@ export function FlowReplay({ graph: rawGraph, sessionId }: { graph: FlowGraph; s
         case "C":
           setFollow((f) => !f);
           setFollowHint(false);
+          setView("auto");
           break;
         case "w":
         case "W":
@@ -701,6 +726,7 @@ export function FlowReplay({ graph: rawGraph, sessionId }: { graph: FlowGraph; s
       }
       setPlaying(false);
       setFollow(false);
+      setView(undefined);
       setStep(last);
       returnFocus.current = nodeId;
       setPicked(nodeId);
@@ -771,14 +797,30 @@ export function FlowReplay({ graph: rawGraph, sessionId }: { graph: FlowGraph; s
         isFull ? "h-full w-full" : `rounded-xl border border-zinc-800 ${fill ? "min-h-0 flex-1" : ""}`
       } ${overlay ? "fixed inset-0 z-50 h-screen w-screen" : ""}`}
     >
-      <div ref={boxRef} className={`relative ${isFull || fill ? "min-h-0 flex-1" : "h-[540px]"}`}>
+      <div ref={areaRef} className={`flex flex-col ${isFull || fill ? "min-h-0 flex-1" : "h-[540px]"}`}>
+      {isLong && (
+        <div className="flex h-9 shrink-0 items-center gap-0.5 border-b border-zinc-800 px-3" role="group" aria-label="Graph view">
+          {(["latest", "all"] as const).map((v) => (
+            <button
+              key={v}
+              onClick={() => {
+                setFollow(false);
+                setView(v);
+              }}
+              aria-pressed={!follow && shown === v}
+              className={ctl(!follow && shown === v)}
+            >
+              {v === "all" ? "Whole session" : replaying ? "Current turn" : "Latest turns"}
+            </button>
+          ))}
+        </div>
+      )}
+      <div ref={boxRef} className="relative min-h-0 flex-1">
         <ReactFlow<FlowRFNode, Edge>
           nodes={nodes}
           edges={edges}
           nodeTypes={nodeTypes}
           minZoom={0.1}
-          fitView
-          fitViewOptions={{ padding: 0.08, maxZoom: 1 }}
           // Embedded: the wheel scrolls the page; pinch or ⌘/Ctrl+wheel zooms.
           panOnScroll={isFull}
           zoomOnScroll={isFull}
@@ -787,6 +829,7 @@ export function FlowReplay({ graph: rawGraph, sessionId }: { graph: FlowGraph; s
             if (!e) return; // programmatic
             if (follow && playing) setFollowHint(true);
             setFollow(false);
+            setView(undefined);
           }}
           forceColorMode="dark"
           nodesConnectable={false}
@@ -795,7 +838,13 @@ export function FlowReplay({ graph: rawGraph, sessionId }: { graph: FlowGraph; s
           onPaneClick={() => setPicked(undefined)}
         >
           <Background variant={BackgroundVariant.Dots} gap={22} size={1} color="#27272a" />
-          <Controls showInteractive={false} />
+          <Controls
+            showInteractive={false}
+            fitViewOptions={{ padding: 0.08, maxZoom: 1 }}
+            onZoomIn={() => setView(undefined)}
+            onZoomOut={() => setView(undefined)}
+            onFitView={() => setView("all")}
+          />
           {isFull && (
             <MiniMap
               position="bottom-right"
@@ -808,7 +857,7 @@ export function FlowReplay({ graph: rawGraph, sessionId }: { graph: FlowGraph; s
               style={{ width: 150, height: 100, borderRadius: 8, border: "1px solid #27272a", marginBottom: 28 }}
             />
           )}
-          <Camera target={focus} follow={follow} fullscreen={isFull} overview={overview} center={centerTarget} box={boxRef} />
+          <Camera target={focus} follow={follow} fullscreen={isFull} view={viewport} center={centerTarget} box={boxRef} />
           {wow && <ParticleLayer edges={particleEdges} />}
         </ReactFlow>
         {followHint && !follow && (
@@ -824,6 +873,7 @@ export function FlowReplay({ graph: rawGraph, sessionId }: { graph: FlowGraph; s
         )}
         {picked && <NodeDetailPanel sessionId={sessionId} nodeId={picked} onClose={closePanel} onJump={jumpToTimeline} />}
         {help && <HelpPopover onClose={() => setHelp(false)} />}
+      </div>
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-zinc-800 px-4 py-2.5">
         <button
@@ -842,7 +892,7 @@ export function FlowReplay({ graph: rawGraph, sessionId }: { graph: FlowGraph; s
             setPlaying(false);
             setStep(Number(e.target.value));
           }}
-          className="min-w-40 flex-1 accent-violet-500"
+          className="w-24 min-w-24 flex-1 accent-violet-500"
           aria-label="Replay position"
           aria-valuetext={`Step ${step + 1} of ${last + 1}, ${formatClock(cursor)}`}
         />
@@ -862,9 +912,10 @@ export function FlowReplay({ graph: rawGraph, sessionId }: { graph: FlowGraph; s
         <span className="h-4 w-px bg-zinc-800" aria-hidden />
         {rawGraph.turns > 1 && !replaying && (
           <button
-            onClick={() =>
-              setCollapsed((c) => (c.size >= rawGraph.turns ? new Set() : new Set(Array.from({ length: rawGraph.turns }, (_, i) => i))))
-            }
+            onClick={() => {
+              setView("auto");
+              setCollapsed((c) => (c.size >= rawGraph.turns ? new Set() : new Set(Array.from({ length: rawGraph.turns }, (_, i) => i))));
+            }}
             className={ctl(false)}
           >
             {collapsed.size >= rawGraph.turns ? "⊞ Expand turns" : "⊟ Collapse turns"}
@@ -874,6 +925,7 @@ export function FlowReplay({ graph: rawGraph, sessionId }: { graph: FlowGraph; s
           onClick={() => {
             setFollow((f) => !f);
             setFollowHint(false);
+            setView("auto");
           }}
           aria-pressed={follow}
           className={ctl(follow)}

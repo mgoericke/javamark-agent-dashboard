@@ -60,11 +60,21 @@ export interface FlowGraph {
 }
 
 const COL = { prompt: 0, agent: 300, tool: 600, subTool: 900, file: 1200 };
+/** Smallest distance between two rows; taller nodes get more (see `rowOf`). */
 const ROW = 74;
-/** Claude Code: Task/Agent; OpenCode: task (1.x) / subagent (2.x). */
+/** Node width in the UI (`w-56`). */
+export const NODE_WIDTH = 224;
+
+/** Height of a node as drawn: title line plus one line each for sublabel, tests and loop. */
+export function nodeHeight(n: FlowNode): number {
+  return 38 + (n.sublabel && n.kind !== "file" ? 19 : 0) + (n.tests?.length ? 21 : 0) + (n.loop ? 21 : 0);
+}
+const rowOf = (n: FlowNode) => Math.max(ROW, nodeHeight(n) + 14);
+
 /** Shell calls that run tests are grouped into their own node. */
 export const TESTS_LABEL = "Tests";
 
+/** Claude Code: Task/Agent; OpenCode: task (1.x) / subagent (2.x). */
 const SUBAGENT_TOOLS = new Set(["Task", "Agent", "task", "subagent"]);
 
 /** Tools that read one file, and the input keys that name it (Claude Code and OpenCode). */
@@ -158,13 +168,13 @@ export function layoutFlow(graph: FlowGraph, collapsed: ReadonlySet<number> = ne
       const placed = { ...sum, x: COL.prompt, y };
       out.push(placed);
       pos.set(placed.id, placed);
-      y += ROW;
+      y += rowOf(placed);
       continue;
     }
     const colNext = new Map<number, number>();
-    const place = (x: number, desired: number) => {
+    const place = (n: FlowNode, x: number, desired: number) => {
       const yy = Math.max(desired, colNext.get(x) ?? y);
-      colNext.set(x, yy + ROW);
+      colNext.set(x, yy + rowOf(n));
       return yy;
     };
     for (const n of byTurn.get(turn)!) {
@@ -174,7 +184,7 @@ export function layoutFlow(graph: FlowGraph, collapsed: ReadonlySet<number> = ne
         : n.kind === "agent" ? COL.agent
         : n.parent?.startsWith("subagent:") ? COL.subTool
         : COL.tool;
-      const placed = { ...n, x, y: place(x, parentY) };
+      const placed = { ...n, x, y: place(n, x, parentY) };
       out.push(placed);
       pos.set(placed.id, placed);
     }

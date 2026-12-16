@@ -215,6 +215,10 @@ the version with `npm version <x.y.z> --no-git-tag-version` (it also updates
   particles along the edges and the pulsing active nodes while a replay runs or in
   fullscreen.
 
+Long sessions open at their newest turns, at a size you can read, and keep up as new
+turns arrive. **Whole session** above the graph shows everything at once. Once
+you move or zoom the graph yourself, it stays where you put it.
+
 On wide screens (about 1920 px and up) Agent Flow and Agent Timeline sit side by side;
 drag the divider (or focus it and use ←/→, double-click to reset) to share the
 space, and drag the Agent Inspector's left edge to make it wider. Both widths are
