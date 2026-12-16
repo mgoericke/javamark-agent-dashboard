@@ -291,6 +291,7 @@ export function PulseScreen({ project, pinned }: { project?: string; pinned?: st
         <header className="absolute inset-x-0 top-0 z-10 flex h-14 items-center gap-4 px-5" style={{ height: HEADER }}>
           <h1 className="flex items-baseline gap-2 text-base font-semibold tracking-tight text-zinc-100">
             <span className="text-violet-300">✦</span> Agent Pulse
+            <span className="rounded bg-violet-500/15 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-violet-300">experimental</span>
             <span className="text-xs font-normal text-zinc-500">
               {snap ? `${snap.liveCount} live · ${snap.total} sessions${snap.project ? ` · ${snap.project.split("/").at(-1)}` : ""}${pinned ? " · pinned" : ""}` : "connecting…"}
             </span>

@@ -191,8 +191,10 @@ the version with `npm version <x.y.z> --no-git-tag-version` (it also updates
 - **Agent Live:** the Claude Code plugin streams hook events, so running sessions
   update while the agent works (transcript polling works without it, just slower).
   OpenCode sessions update from its database every 1.5 s.
-- **Agent Pulse:** a calm, full-screen view of what your agents are doing right now,
-  made for a second screen. Open it with **✦ Agent Pulse** in the sidebar (or
+- **Agent Pulse** *(experimental)*: a calm, full-screen view of what your agents are
+  doing right now, made for a second screen. It pays off when several agents run in
+  parallel: one glance shows which one is busy, waiting, red or going in circles. For a
+  single session, Agent Flow tells you more. Open it with **✦ Agent Pulse** in the sidebar (or
   **✦ Open in Agent Pulse** on a session) or go to `http://127.0.0.1:3737/pulse`.
   Every live session is a glowing core that breathes faster while the agent is busy
   and dims while it waits or after it ended. The files it works on orbit the core

@@ -116,7 +116,7 @@ async function Detail({ searchParams }: { searchParams: SearchParams }) {
             className="ml-auto text-violet-300 hover:text-violet-200"
             title="Watch this session in Agent Pulse (opens in its own window, e.g. for a second screen)"
           >
-            ✦ Open in Agent Pulse
+            ✦ Open in Agent Pulse (experimental)
           </a>
         </div>
         <h2 className="mt-2 text-2xl font-semibold tracking-tight text-zinc-50">{s.title}</h2>
@@ -178,9 +178,9 @@ export default function Home({ searchParams }: PageProps<"/">) {
               href="/pulse"
               target="agent-pulse"
               className="shrink-0 rounded-md border border-violet-500/30 bg-violet-500/10 px-2 py-0.5 font-medium text-violet-200 hover:border-violet-400/60"
-              title="Agent Pulse: live sessions at a glance, made for a second screen (opens in its own window)"
+              title="Agent Pulse (experimental): all live sessions at a glance, made for a second screen when several agents run in parallel (opens in its own window)"
             >
-              ✦ Agent Pulse
+              ✦ Agent Pulse <span className="font-normal text-violet-300/70">experimental</span>
             </a>
           </p>
           <p className="mt-0.5 font-mono text-[10px] text-zinc-500" title="Version · commit · build">
