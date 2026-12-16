@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { NodeDetails, DetailEvent } from "@/lib/node-details";
 import { formatDuration, formatTokens, shortPath, toolInputSummary } from "@/lib/format";
+import { PromptText } from "./PromptText";
 import { ToolName } from "./Names";
 import { FullText } from "./FullText";
 import { Splitter, useStoredNumber } from "./Splitter";
@@ -69,7 +70,7 @@ function EventItem({
     case "user_prompt":
       return (
         <Block label={single ? undefined : "Prompt"} tone="sky">
-          <FullText text={e.text} limit={12_000} source={{ sessionId, event: fullTextRef(e, "text"), field: "text" }} as="pre" className={preClass()} />
+          <PromptText e={e} sessionId={sessionId} limit={12_000} className="whitespace-pre-wrap break-words text-sm text-zinc-100" />
           {jump}
         </Block>
       );
@@ -80,7 +81,8 @@ function EventItem({
             text={e.text}
             limit={12_000}
             source={{ sessionId, event: fullTextRef(e, "text"), field: "text" }}
-            className="max-w-[110ch] whitespace-pre-wrap text-sm text-zinc-200"
+            as="markdown"
+            className="max-w-[110ch] text-sm text-zinc-200"
           />
           {jump}
         </Block>
@@ -103,7 +105,7 @@ function EventItem({
       return (
         <details className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-2.5" open={single}>
           <summary className="flex cursor-pointer items-baseline gap-2 text-xs">
-            <ToolName raw={e.name} className="shrink-0 font-mono font-semibold text-amber-200" />
+            <ToolName raw={e.name} className="max-w-[65%] shrink-0 truncate font-mono font-semibold text-amber-200" />
             <span className="min-w-0 flex-1 truncate font-mono text-zinc-400">{shortPath(toolInputSummary(e.input), cwd)}</span>
             <span className="shrink-0 font-mono text-zinc-400">
               {e.isError && <span className="mr-1 rounded bg-red-500/15 px-1 text-red-300">failed</span>}

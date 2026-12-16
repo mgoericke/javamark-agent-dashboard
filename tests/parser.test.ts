@@ -138,7 +138,7 @@ describe("buildSession", () => {
       startedAt: "2026-01-01T09:59:59.000Z",
       endedAt: "2026-01-01T10:00:21.600Z",
       durationMs: 22_600,
-      activeDurationMs: 21_000,
+      activeDurationMs: 22_600,
       costUsd: 0.42,
       userPromptCount: 2,
       subagentCount: 1,

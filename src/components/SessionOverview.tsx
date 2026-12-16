@@ -200,15 +200,11 @@ export function SessionOverview({ s, insights }: { s: SessionSummary; insights?:
           hint={`+${formatTokens(s.tokens.cacheRead)} read from cache`}
         />
         <Stat
-          label="Duration"
-          value={formatDuration(s.durationMs)}
-          hint={
-            s.costUsd !== undefined
-              ? `$${s.costUsd.toFixed(2)} reported cost`
-              : s.activeDurationMs
-                ? `${formatDuration(s.activeDurationMs)} active`
-                : undefined
-          }
+          label="Active time"
+          value={formatDuration(s.activeDurationMs ?? s.durationMs)}
+          hint={[`${formatDuration(s.durationMs)} in total`, s.costUsd !== undefined && `$${s.costUsd.toFixed(2)} cost`]
+            .filter(Boolean)
+            .join(" · ")}
         />
       </div>
 

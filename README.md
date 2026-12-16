@@ -153,6 +153,10 @@ the version with `npm version <x.y.z> --no-git-tag-version` (it also updates
 - **Agent Timeline:** every event in order, grouped by turn, filterable (prompts,
   replies, tool calls, file changes, failures, possible loops, idle, test runs), with a jump
   back into the graph. Pauses of 2 minutes or more show up as idle rows.
+  Replies are shown as formatted Markdown; prompts without their technical envelope
+  (**Original message** has the raw text).
+- **Active time:** pauses of two minutes or more don't count, so a session left open
+  overnight shows the time the agent worked. The total is next to it.
 - **Agent Health:** spots where a session got stuck, for Claude Code and OpenCode:
   - *Possible loops:* the same tool with the same input (key order ignored) three
     times, or twice in a row, with no file change in between. A file change resets

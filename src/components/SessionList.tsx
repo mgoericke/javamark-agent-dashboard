@@ -23,7 +23,7 @@ export function SessionList({
         const active = s.id === selectedId;
         const errors = toolErrorCount(s.toolUsage);
         const tokens = formatTokens(totalTokens(s.tokens));
-        const duration = formatDuration(s.durationMs);
+        const duration = formatDuration(s.activeDurationMs ?? s.durationMs);
         return (
           <Link
             key={s.id}
@@ -58,7 +58,7 @@ export function SessionList({
             <div className="mt-1.5 flex gap-3 font-mono text-[11px] text-zinc-400">
               <span aria-label={`${tokens} tokens`} title="Tokens (incl. cache)">◆ {tokens}</span>
               <span aria-label={`${s.toolCallCount} tool calls`} title="Tool calls">⚙ {s.toolCallCount}</span>
-              <span aria-label={`Duration ${duration}`} title="Duration">◷ {duration}</span>
+              <span aria-label={`Active for ${duration}`} title={`Active time (${formatDuration(s.durationMs)} from first to last event)`}>◷ {duration}</span>
               {errors > 0 && (
                 <span className="text-red-400" aria-label={`${errors} failed tool calls`} title="Failed tool calls">
                   ✕ {errors}

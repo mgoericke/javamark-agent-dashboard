@@ -8,6 +8,7 @@ import type { SessionEvent, ToolCallEvent } from "./schema";
 import { detectLoops } from "./insights";
 import { classifyTestRun, type TestStatus } from "./test-runs";
 import { projectName, toolName } from "./format";
+import { promptText } from "./prompt-text";
 import { ideReadPath } from "./claude/ide-tools";
 
 export type FlowNodeKind = "prompt" | "agent" | "tool" | "subagent" | "file" | "turn";
@@ -287,7 +288,7 @@ function buildFlow(events: SessionEvent[], cwd?: string) {
     if (!e.agentId) {
       if (e.kind === "user_prompt") {
         turn++;
-        const label = e.text.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) || "Prompt";
+        const label = promptText(e.text).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) || "Prompt";
         const prompt = addNode({ id: `prompt:${turn}`, kind: "prompt", label, appearAt: t, turn });
         member(prompt.id, e);
         agent = addNode({ id: `agent:${turn}`, kind: "agent", label: "Agent", appearAt: t, turn, parent: prompt.id });

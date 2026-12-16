@@ -1,5 +1,6 @@
 import type { SessionEvent } from "@/lib/schema";
 import { formatDuration, formatOffset, middleTruncate, shortPath, toolInputSummary } from "@/lib/format";
+import { PromptText } from "./PromptText";
 import { ToolName } from "./Names";
 import { DiffView } from "./DiffView";
 import { FullText } from "./FullText";
@@ -54,9 +55,9 @@ function Body({ e, cwd, sessionId, marks = {} }: { e: SessionEvent; cwd?: string
     case "session_start":
       return <span className="font-mono text-xs text-zinc-400">{e.cwd && shortPath(e.cwd)} {e.gitBranch && `· ${e.gitBranch}`}</span>;
     case "user_prompt":
-      return <FullText {...clipText(e.text, 600)} limit={600} source={{ sessionId, event: fullTextRef(e, "text"), field: "text" }} as="p" className="max-w-[110ch] whitespace-pre-wrap text-sm text-zinc-100" />;
+      return <PromptText e={e} sessionId={sessionId} limit={600} className="max-w-[110ch] whitespace-pre-wrap text-sm text-zinc-100" />;
     case "assistant_message":
-      return <FullText {...clipText(e.text, 600)} limit={600} source={{ sessionId, event: fullTextRef(e, "text"), field: "text" }} as="p" className="max-w-[110ch] whitespace-pre-wrap text-sm text-zinc-300" />;
+      return <FullText {...clipText(e.text, 600)} limit={600} source={{ sessionId, event: fullTextRef(e, "text"), field: "text" }} as="markdown" className="max-w-[110ch] text-sm text-zinc-300" />;
     case "thinking":
       return (
         <details className="text-sm text-zinc-500">
@@ -69,9 +70,9 @@ function Body({ e, cwd, sessionId, marks = {} }: { e: SessionEvent; cwd?: string
     case "tool_call":
       return (
         <details className="group text-sm">
-          <summary className="flex cursor-pointer items-baseline gap-2">
-            <ToolName raw={marks.test ? marks.test.runner : e.name} className="shrink-0 font-mono font-semibold text-amber-200" />
-            <span className="truncate font-mono text-xs text-zinc-400">{shortPath(toolInputSummary(e.input), cwd).slice(0, 160)}</span>
+          <summary className="flex cursor-pointer flex-wrap items-baseline gap-x-2 sm:flex-nowrap">
+            <ToolName raw={marks.test ? marks.test.runner : e.name} className="max-w-full shrink-0 truncate sm:max-w-[65%] font-mono font-semibold text-amber-200" />
+            <span className="min-w-0 max-w-full truncate font-mono text-xs text-zinc-400">{shortPath(toolInputSummary(e.input), cwd).slice(0, 160)}</span>
             <span className="ml-auto shrink-0 font-mono text-xs text-zinc-400">
               {marks.loop && (
                 <span

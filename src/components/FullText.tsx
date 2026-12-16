@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { FullTextField } from "@/lib/claude/fulltext";
+import { Markdown } from "./Markdown";
 import type { SessionEvent } from "@/lib/schema";
 
 const CHUNK = 256 * 1024;
@@ -39,14 +40,15 @@ export function FullText({
   /** Characters shown before "show all". */
   limit?: number;
   /** Element the text is shown in (props must stay serializable: this is used from server components). */
-  as?: "p" | "pre";
+  as?: "p" | "pre" | "markdown";
   className?: string;
   /** Characters the server left out of `text` to keep the page small (see clipText). */
   hiddenChars?: number;
   /** Whether the text was capped while parsing; detected from `text` if omitted. */
   capped?: boolean;
 }) {
-  const render = (t: string) => <Tag className={className}>{t}</Tag>;
+  const render = (t: string) =>
+    Tag === "markdown" ? <Markdown text={t} className={className} /> : <Tag className={className}>{t}</Tag>;
   const [loaded, setLoaded] = useState<{ text: string; total: number; done: boolean } | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [state, setState] = useState<"idle" | "loading" | "error" | "oversized">("idle");

@@ -1,6 +1,6 @@
 {
   "name": "javamark-agent-dashboard",
-  "version": "0.12.2",
+  "version": "0.12.3",
   "description": "See what your coding agent is doing: local dashboard with session stats, live flow graph and replay for Claude Code and OpenCode.",
   "license": "MIT",
   "repository": {
@@ -46,6 +46,8 @@
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
     "shiki": "^4.6.1",
     "tailwindcss": "4.3.3",
     "typescript": "^5"

@@ -124,7 +124,7 @@ export function projectName(cwd?: string): string {
 export function toolInputSummary(input: unknown): string {
   if (input == null || typeof input !== "object") return String(input ?? "");
   const i = input as Record<string, unknown>;
-  for (const key of ["command", "file_path", "notebook_path", "pattern", "description", "query", "url", "skill", "prompt"]) {
+  for (const key of ["command", "file_path", "notebook_path", "pattern", "description", "query", "url", "skill", "prompt", "text"]) {
     if (typeof i[key] === "string") return i[key] as string;
   }
   return JSON.stringify(input);

@@ -165,7 +165,7 @@ export interface SessionSummary {
   endedAt?: string;
   /** Wall-clock time between first and last event. */
   durationMs?: number;
-  /** Sum of the agent's own per-turn durations, if the source reports them. */
+  /** Time the agent worked: the duration without idle gaps, or its own per-turn durations if higher. */
   activeDurationMs?: number;
   models: string[];
   tokens: TokenUsage;

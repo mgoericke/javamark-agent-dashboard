@@ -14,7 +14,8 @@
  * - Timestamps are not strictly monotonic in file order, so events are sorted.
  * - `isMeta` user lines are injected context, not something the user typed.
  */
-import { INTERRUPT_TEXT } from "../insights";
+import { detectIdleGaps, INTERRUPT_TEXT } from "../insights";
+import { promptText } from "../prompt-text";
 import {
   addUsage,
   emptyUsage,
@@ -551,8 +552,7 @@ function userTextEvent(
  * <system-reminder> blocks and strips XML-ish wrappers (e.g. remote-session envelopes).
  */
 export function promptTitle(text: string, max = 80): string | undefined {
-  const cleaned = text
-    .replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, " ")
+  const cleaned = promptText(stripSystemReminders(text))
     .replace(/<[^>]+>/g, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -615,6 +615,13 @@ export function summarize(id: string, events: SessionEvent[], meta: TranscriptMe
   const times = events.map((e) => Date.parse(e.timestamp)).filter(Number.isFinite);
   const start = times.length ? times.reduce((a, b) => (b < a ? b : a)) : undefined;
   const end = times.length ? times.reduce((a, b) => (b > a ? b : a)) : undefined;
+  const durationMs = start !== undefined && end !== undefined ? end - start : undefined;
+  // Everything but the pauses in which nothing happened. Turn times reported by the agent
+  // count if they are higher: they include silent thinking, but miss interrupted turns.
+  if (durationMs !== undefined) {
+    const idle = detectIdleGaps(events).reduce((a, g) => (g.kind === "tool" ? a : a + g.durationMs), 0);
+    activeDurationMs = Math.min(durationMs, Math.max(durationMs - idle, activeDurationMs ?? 0));
+  }
   const title =
     meta.customTitle ??
     meta.aiTitle ??
@@ -630,7 +637,7 @@ export function summarize(id: string, events: SessionEvent[], meta: TranscriptMe
     agentVersion: meta.agentVersion,
     startedAt: start !== undefined ? new Date(start).toISOString() : undefined,
     endedAt: end !== undefined ? new Date(end).toISOString() : undefined,
-    durationMs: start !== undefined && end !== undefined ? end - start : undefined,
+    durationMs,
     activeDurationMs,
     models: Object.keys(tokensByModel).sort(),
     tokens,
