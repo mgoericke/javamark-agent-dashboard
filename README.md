@@ -259,6 +259,7 @@ npx github:mgoericke/javamark-agent-dashboard --port 4000 --no-open
 | `--projects`, `CLAUDE_PROJECTS_DIR` | `~/.claude/projects` | Transcript folder (same as above, as a flag) |
 | `--opencode-dir`, `OPENCODE_DATA_DIR` | `~/.local/share/opencode` (or `$XDG_DATA_HOME/opencode`) | Where OpenCode's `opencode*.db` is read from |
 | `--no-opencode`, `AGENT_DASHBOARD_OPENCODE=0` | | Don't read OpenCode sessions |
+| `--no-mask-secrets`, `AGENT_DASHBOARD_MASK_SECRETS=0` | masking on | Show secrets unmasked (see [Privacy](#privacy)) |
 | `--project`, `AGENT_DASHBOARD_PROJECT` | all projects | Default project filter: a path (`.` = current folder) or a folder name; `?project=all` in the URL shows everything again |
 
 ### Limits
@@ -304,6 +305,23 @@ Without the plugin you can register the hook yourself: add
 - The plugin only sends hook events to the dashboard on your machine: the hook script
   accepts `127.0.0.1`, `localhost` or `::1` as the target host and ignores anything else.
   The plugin lives in [`plugin/`](plugin/) with its own [README](plugin/README.md).
+- **Transcripts are plain text and can contain secrets.** If a session read a `.env`
+  file or a command printed a token, the value is in the transcript (and in the hook
+  events). The dashboard therefore **masks obvious secrets** in everything it shows and
+  serves (timeline, inspector, diffs, full text and downloads, Agent Pulse, live
+  events): well-known token formats (Anthropic, OpenAI, GitHub, GitLab, AWS, Google,
+  Slack, Stripe, npm, Hugging Face, JWTs, private key blocks, `Bearer` headers,
+  passwords in URLs) and values of keys named like `*_TOKEN`, `*_SECRET`, `*PASSWORD`,
+  `*API_KEY` in `.env` lines, JSON, YAML and code. They show as `••••••••`, and the
+  session header says how many values were masked. The transcripts themselves are
+  never changed. This is a heuristic: it catches the obvious cases, not every secret,
+  so still look before you share a screenshot or a replay. To see the raw values,
+  start with `--no-mask-secrets` (or `AGENT_DASHBOARD_MASK_SECRETS=0`).
+- **Claude Code deletes old transcripts.** Claude Code removes session transcripts
+  after `cleanupPeriodDays` (30 days by default), silently. To replay older sessions,
+  raise it in `~/.claude/settings.json` before they expire, e.g.
+  `{ "cleanupPeriodDays": 3650 }` (`0` is not a valid value). Transcripts that are
+  already gone can't be replayed.
 
 ## How it works
 

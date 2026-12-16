@@ -5,6 +5,7 @@
  *     &download=1               → the whole field as a text file
  *     &raw=1                    → the raw transcript line (for lines too large to parse)
  */
+import { maskStream, maskText } from "@/lib/secrets";
 import { isValidRequest, loadFullText, rawLineStream, type FullTextRequest } from "@/lib/claude/fulltext";
 
 const MAX_CHUNK = 1024 * 1024;
@@ -26,10 +27,9 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
 
   if (r.status === "oversized") {
     if (q.get("raw") === "1") {
-      return new Response(rawLineStream(r.file, r.offset, r.bytes), {
+      return new Response(maskStream(rawLineStream(r.file, r.offset, r.bytes)), {
         headers: {
           "content-type": "application/x-ndjson",
-          "content-length": String(r.bytes),
           "content-disposition": `attachment; filename="${name}.jsonl"`,
         },
       });
@@ -37,8 +37,9 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     return Response.json({ oversized: true, bytes: r.bytes });
   }
 
+  const full = maskText(r.text);
   if (q.get("download") === "1") {
-    return new Response(r.text, {
+    return new Response(full, {
       headers: {
         "content-type": "text/plain; charset=utf-8",
         "content-disposition": `attachment; filename="${name}.txt"`,
@@ -47,6 +48,6 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   }
   const offset = Math.max(0, Number(q.get("offset")) || 0);
   const length = Math.min(MAX_CHUNK, Math.max(1, Number(q.get("length")) || 256 * 1024));
-  const text = r.text.slice(offset, offset + length);
-  return Response.json({ text, offset, total: r.text.length, done: offset + length >= r.text.length });
+  const text = full.slice(offset, offset + length);
+  return Response.json({ text, offset, total: full.length, done: offset + length >= full.length });
 }

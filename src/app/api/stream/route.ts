@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { subscribe, type BusMessage } from "@/lib/live/bus";
+import { maskLiveEvent } from "@/lib/secrets";
 import { transcriptFingerprints } from "@/lib/claude/store";
 import { sessionsFor } from "@/lib/claude/project-filter";
 
@@ -39,8 +40,9 @@ export async function GET(req: NextRequest) {
           cleanup();
         }
       };
-      const unsubscribe = subscribe((msg: BusMessage) => {
-        if (msg.type === "live" && sessionId && msg.event.sessionId !== sessionId) return;
+      const unsubscribe = subscribe((raw: BusMessage) => {
+        if (raw.type === "live" && sessionId && raw.event.sessionId !== sessionId) return;
+        const msg: BusMessage = raw.type === "live" ? { ...raw, event: maskLiveEvent(raw.event) } : raw;
         const id = msg.type === "live" ? msg.event.sessionId : msg.sessionId;
         if (!filter) return send(msg.type, msg);
         void inScope(id).then((ok) => ok && send(msg.type, msg), () => {});

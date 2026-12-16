@@ -181,6 +181,8 @@ export interface SessionSummary {
   /** Events whose text was shortened, and transcript lines skipped as too large. */
   truncatedEvents?: number;
   omittedLines?: number;
+  /** Values hidden by secret masking (see src/lib/secrets.ts). */
+  maskedSecrets?: number;
 }
 
 export interface SessionActivity {

@@ -34,6 +34,7 @@ Usage: javamark-agent-dashboard [options]
   --max-text-kb <n>    Keep at most n KB of text per output/message (default 32)
   --cache-mb <n>       Memory for parsed sessions (default 256)
   --page-size <n>      Sessions per page in the sidebar (default 100)
+  --no-mask-secrets    Show secrets (API keys, tokens, passwords) unmasked
   --project <path|name>  Show only this project's sessions (".": the current folder;
                        switch in the sidebar any time)
   -h, --help     Show this help
@@ -66,6 +67,7 @@ for (const [flag, name] of [
   if (i >= 0 && args[i + 1]) env[name] = flag.endsWith("dir") || flag === "--projects" ? path.resolve(args[i + 1]) : args[i + 1];
 }
 if (args.includes("--no-opencode")) env.AGENT_DASHBOARD_OPENCODE = "0";
+if (args.includes("--no-mask-secrets")) env.AGENT_DASHBOARD_MASK_SECRETS = "0";
 
 // --project: a path (".", "../x", "/abs") becomes absolute, a bare name stays a name.
 const projectArg = args.indexOf("--project");

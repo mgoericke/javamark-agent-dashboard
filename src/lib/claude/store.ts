@@ -6,6 +6,7 @@ import { liveActivity, liveEvents, summaryIndex } from "../live/store";
 import { mergeLiveEvents } from "../merge";
 import { preferGitShellChanges } from "../live/hooks";
 import type { ParsedSession, SessionActivity, SessionSummary } from "../schema";
+import { maskSession, maskSummary } from "../secrets";
 import { readLines } from "./lines";
 import { getOpenCodeSession, isOpenCodeSessionId, listOpenCodeSessions, openCodeFingerprints } from "../opencode/store";
 import {
@@ -310,15 +311,21 @@ export async function listSessions(): Promise<SessionListItem[]> {
   const known = new Set(files.map((t) => t.sessionId));
   for (const [id, last] of live) {
     if (known.has(id)) continue;
-    const s = await getSession(id);
+    const s = await getRawSession(id);
     if (s) items.push({ ...s.summary, ...activity([Date.parse(last)]) });
   }
-  return items.sort((a, b) =>
+  return items.map(maskSummary).sort((a, b) =>
     (b.lastActivityAt ?? b.endedAt ?? "").localeCompare(a.lastActivityAt ?? a.endedAt ?? ""),
   );
 }
 
+/** A session as the UI and APIs show it: with obvious secrets masked (unless turned off). */
 export async function getSession(id: string): Promise<(ParsedSession & SessionActivity) | undefined> {
+  const session = await getRawSession(id);
+  return session && maskSession(session);
+}
+
+async function getRawSession(id: string): Promise<(ParsedSession & SessionActivity) | undefined> {
   if (!isValidSessionId(id)) return undefined;
   if (isOpenCodeSessionId(id)) {
     const oc = await getOpenCodeSession(id);

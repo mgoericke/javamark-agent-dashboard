@@ -110,6 +110,14 @@ async function Detail({ searchParams }: { searchParams: SearchParams }) {
           <span className="font-mono text-zinc-500" title={`Session ${s.id}`}>
             · {s.id.slice(0, s.source === "opencode" ? 14 : 8)}
           </span>
+          {Boolean(s.maskedSecrets) && (
+            <span
+              className="text-zinc-500"
+              title="Values that look like secrets (API keys, tokens, passwords, private keys) are shown as ••••••••. The transcript itself is unchanged. Start with --no-mask-secrets to show them."
+            >
+              · {s.maskedSecrets} {s.maskedSecrets === 1 ? "secret" : "secrets"} masked
+            </span>
+          )}
           <a
             href={`/pulse?s=${encodeURIComponent(s.id)}`}
             target="agent-pulse"

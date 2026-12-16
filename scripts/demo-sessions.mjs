@@ -54,6 +54,8 @@ session({ id: "7c1e2b8a-4f3d-4c55-9a1e-2d6b7f0c9e11", cwd: "/home/dev/todo-api",
   )
   .read("src/routes/todos.ts")
   .read("package.json")
+  // Made-up dev values, shown masked in the dashboard (see src/lib/secrets.ts).
+  .read(".env", "PORT=3000\nDATABASE_URL=postgres://todo:demo-Pa55word@localhost:5432/todo\nAPI_SIGNING_SECRET=demo-only-9f8e7d6c5b4a3\nLOG_LEVEL=debug\n")
   .say("I'll add a small sliding-window middleware without new dependencies and attach it to POST /todos.")
   .write("src/middleware/rateLimit.ts", RATE_LIMIT)
   .hunk("src/routes/todos.ts", [
