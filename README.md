@@ -320,9 +320,18 @@ that still exist there.
 
 - **Transcripts are plain text and can contain secrets.** If a session read a `.env` file
   or a command printed a token, that value is in the Claude Code JSONL transcript or the
-  OpenCode database, and the dashboard shows it in the Agent Inspector, Agent Timeline and
-  diffs. Check screenshots, recordings and downloaded texts before you share a replay.
-  Claude Code's docs list ways to reduce this, such as deny rules for credential files
+  OpenCode database (and in the hook events). The dashboard therefore **masks obvious
+  secrets** in everything it shows and serves (Agent Timeline, Agent Inspector, diffs, full
+  text and downloads, Agent Pulse, live events): well-known token formats (Anthropic,
+  OpenAI, GitHub, GitLab, AWS, Google, Slack, Stripe, npm, Hugging Face, JWTs, private key
+  blocks, `Bearer` headers, passwords in URLs) and values of keys named like `*_TOKEN`,
+  `*_SECRET`, `*PASSWORD`, `*API_KEY` in `.env` lines, JSON, YAML and code. They show as
+  `••••••••`, and the session header says how many values were masked. The transcripts
+  themselves are never changed. This is a heuristic that catches the obvious cases, not
+  every secret, so still check screenshots, recordings and downloaded texts before you
+  share a replay. To see the raw values, start with `--no-mask-secrets` (or
+  `AGENT_DASHBOARD_MASK_SECRETS=0`). Claude Code's docs list ways to reduce this at the
+  source, such as deny rules for credential files
   ([plaintext storage](https://code.claude.com/docs/en/claude-directory#plaintext-storage)).
 - Transcripts and hook payloads contain your prompts, tool inputs and outputs
   (file contents, command output). They never leave your machine: the server binds to
@@ -333,18 +342,6 @@ that still exist there.
 - The plugin only sends hook events to the dashboard on your machine: the hook script
   accepts `127.0.0.1`, `localhost` or `::1` as the target host and ignores anything else.
   The plugin lives in [`plugin/`](plugin/) with its own [README](plugin/README.md).
-- **Secrets are masked.** Transcripts are plain text: if a session read a `.env` file or
-  a command printed a token, the value is in the transcript (and in the hook events).
-  The dashboard therefore **masks obvious secrets** in everything it shows and
-  serves (timeline, inspector, diffs, full text and downloads, Agent Pulse, live
-  events): well-known token formats (Anthropic, OpenAI, GitHub, GitLab, AWS, Google,
-  Slack, Stripe, npm, Hugging Face, JWTs, private key blocks, `Bearer` headers,
-  passwords in URLs) and values of keys named like `*_TOKEN`, `*_SECRET`, `*PASSWORD`,
-  `*API_KEY` in `.env` lines, JSON, YAML and code. They show as `••••••••`, and the
-  session header says how many values were masked. The transcripts themselves are
-  never changed. This is a heuristic: it catches the obvious cases, not every secret,
-  so still look before you share a screenshot or a replay. To see the raw values,
-  start with `--no-mask-secrets` (or `AGENT_DASHBOARD_MASK_SECRETS=0`).
 
 ## How it works
 
