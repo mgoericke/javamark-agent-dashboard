@@ -293,8 +293,36 @@ Without the plugin you can register the hook yourself: add
 `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`,
 `Notification`, `SubagentStop` and `Stop` (see [`plugin/hooks/hooks.json`](plugin/hooks/hooks.json)).
 
+## Keeping old sessions
+
+The dashboard replays what the agents already wrote to disk, so it can only show sessions
+that still exist there.
+
+- **Claude Code deletes transcripts after 30 days.** Files in `~/.claude/projects` older
+  than [`cleanupPeriodDays`](https://code.claude.com/docs/en/claude-directory#cleaned-up-automatically)
+  (default `30`) are removed without a prompt. To keep sessions around for replay, raise it
+  in `~/.claude/settings.json` before they age out:
+
+  ```json
+  {
+    "cleanupPeriodDays": 3650
+  }
+  ```
+
+  The minimum is `1`; `0` fails validation, so use a large number to keep transcripts
+  practically forever. Sessions started or continued in Claude Desktop or Cowork are
+  kept at any age by default.
+- **OpenCode keeps sessions until you delete them.** It has no retention setting and no
+  automatic cleanup, so its database grows over time but nothing disappears.
+
 ## Privacy
 
+- **Transcripts are plain text and can contain secrets.** If a session read a `.env` file
+  or a command printed a token, that value is in the Claude Code JSONL transcript or the
+  OpenCode database, and the dashboard shows it in the Agent Inspector, Agent Timeline and
+  diffs. Check screenshots, recordings and downloaded texts before you share a replay.
+  Claude Code's docs list ways to reduce this, such as deny rules for credential files
+  ([plaintext storage](https://code.claude.com/docs/en/claude-directory#plaintext-storage)).
 - Transcripts and hook payloads contain your prompts, tool inputs and outputs
   (file contents, command output). They never leave your machine: the server binds to
   127.0.0.1 and makes no outbound requests. Next.js telemetry is disabled by the CLI.
