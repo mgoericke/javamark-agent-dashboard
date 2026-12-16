@@ -156,8 +156,9 @@ async function Detail({ searchParams }: { searchParams: SearchParams }) {
                 details
               </span>
             </h3>
-            <ModelTrail key={s.id} sessionId={s.id} turns={modelTrail(session.events)} />
-            <FlowReplay key={s.id} sessionId={s.id} graph={graph} />
+            <ModelTrail key={s.id} sessionId={s.id} turns={modelTrail(session.events)} eventNodes={graph.eventNodes}>
+              <FlowReplay sessionId={s.id} graph={graph} />
+            </ModelTrail>
           </section>
         }
         ledger={<SessionOverview s={s} insights={insights} />}

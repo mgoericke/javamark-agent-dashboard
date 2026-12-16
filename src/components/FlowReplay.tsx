@@ -19,6 +19,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { createContext, memo, use, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { layoutFlow, type FlowGraph, type FlowNode, type FlowNodeKind } from "@/lib/graph";
 import { formatClock } from "@/lib/format";
+import { ModelLabels } from "./ModelTrail";
 import { KIND_TITLE, NodeDetailPanel } from "./NodeDetailPanel";
 import { useWideLayout } from "./DetailLayout";
 import { ParticleLayer, type ParticleEdge } from "./ParticleLayer";
@@ -63,7 +64,9 @@ const NodeActions = createContext<{ pick: (n: FlowNode) => void; toggleTurn: (tu
 const AgentNode = memo(function AgentNode({ data }: NodeProps<FlowRFNode>) {
   const st = data.readOnly ? READ_FILE_STYLE : KIND_STYLE[data.kind];
   const actions = use(NodeActions);
-  const name = `${KIND_TITLE[data.kind]}: ${data.kind === "file" ? (data.sublabel ?? data.label) : data.label}`;
+  const model = use(ModelLabels).get(data.id);
+  const title = model ? [model.title, data.sublabel].filter(Boolean).join("\n") : data.sublabel ?? data.label;
+  const name = model ? `Agent: ${model.title}` : `${KIND_TITLE[data.kind]}: ${data.kind === "file" ? (data.sublabel ?? data.label) : data.label}`;
   return (
     <AnimatePresence>
       {data.visible && (
@@ -96,14 +99,14 @@ const AgentNode = memo(function AgentNode({ data }: NodeProps<FlowRFNode>) {
           className={`w-56 cursor-pointer rounded-xl border ${data.looping ? "border-orange-400/80 ring-1 ring-orange-400/40" : data.testStatus === "fail" ? "border-red-400/80 ring-1 ring-red-400/40" : data.testStatus === "pass" ? "border-emerald-400/80 ring-1 ring-emerald-400/30" : st.ring} ${st.bg} px-3 py-2 backdrop-blur transition-[outline] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300 ${
             data.picked ? "outline outline-2 outline-offset-2 outline-white/80" : "hover:outline hover:outline-1 hover:outline-white/30"
           }`}
-          title={data.sublabel ?? data.label}
+          title={title}
         >
           <Handle type="target" position={Position.Left} className="!h-1.5 !w-1.5 !border-0 !bg-zinc-500" />
           <div className="flex items-center gap-2">
             <span className={`${st.text} text-sm`} aria-hidden>
-              {st.icon}
+              {model?.switched ? <span className="text-amber-300">↪</span> : st.icon}
             </span>
-            <span className={`truncate text-xs font-semibold ${st.text}`}>{data.label}</span>
+            <span className={`truncate text-xs font-semibold ${st.text}`}>{model?.label ?? data.label}</span>
             {data.count > 1 && (
               <motion.span
                 key={data.count}

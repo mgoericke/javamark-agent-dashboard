@@ -31,3 +31,21 @@ export function readReasons(text: string, sessionId: string, turns: Turn[]) {
   }
   return reasons;
 }
+
+export function modelLabels(turns: Turn[], nodes: Record<string, string> | undefined, reasons: Map<string, string>) {
+  const labels = new Map<string, { label: string; title: string; switched: boolean }>();
+  for (const [i, turn] of turns.entries()) {
+    const node = nodes?.[turn.id];
+    const current = turn.models.at(-1);
+    if (!node?.startsWith("prompt:") || !current) continue;
+    const prev = turns[i - 1]?.models.at(-1);
+    const changed = !!prev && prev !== turn.models[0];
+    const switched = changed || turn.models.length > 1;
+    const sequence = changed ? [prev, ...turn.models] : turn.models;
+    const reason = reasons.get(turn.id);
+    const title = (switched ? "Model switch · " : "") + sequence.join(" → ") + (reason ? "\nRouting reason · " + reason : "");
+    const label = current.split("/").at(-1)?.replace(/-MLX-\d+bit$/i, "") || current;
+    labels.set(node.replace(/^prompt:/, "agent:"), { label, title, switched });
+  }
+  return labels;
+}
