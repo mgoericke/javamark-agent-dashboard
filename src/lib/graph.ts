@@ -7,6 +7,7 @@
 import type { SessionEvent, ToolCallEvent } from "./schema";
 import { detectLoops } from "./insights";
 import { classifyTestRun, type TestStatus } from "./test-runs";
+import { projectName, toolName } from "./format";
 import { ideReadPath } from "./claude/ide-tools";
 
 export type FlowNodeKind = "prompt" | "agent" | "tool" | "subagent" | "file" | "turn";
@@ -101,8 +102,15 @@ export function readPath(e: ToolCallEvent, cwd?: string): string | undefined {
   return `${cwd.replace(/\/$/, "")}/${raw.replace(/^\.\//, "")}`;
 }
 
+/** MCP tools: the tool as label, its server below. */
+function toolLabel(raw: string) {
+  const { name, server } = toolName(raw);
+  return { label: name, ...(server && { sublabel: server }) };
+}
+
 function shortPath(p: string, cwd?: string): string {
   const rel = cwd && p.startsWith(cwd + "/") ? p.slice(cwd.length + 1) : p;
+  if (rel === "." || rel === cwd) return `${projectName(cwd)}/`;
   const parts = rel.split("/");
   return parts.length > 3 ? `…/${parts.slice(-2).join("/")}` : rel;
 }
@@ -320,7 +328,7 @@ function buildFlow(events: SessionEvent[], cwd?: string) {
         const a = ensureAgent(t);
         const test = classifyTestRun(e, start);
         const id = `tool:${turn}:${test ? TESTS_LABEL : e.name}`;
-        const node = nodes.get(id) ?? addNode({ id, kind: "tool", label: test ? TESTS_LABEL : e.name, appearAt: t, turn, parent: a.id });
+        const node = nodes.get(id) ?? addNode({ id, kind: "tool", ...toolLabel(test ? TESTS_LABEL : e.name), appearAt: t, turn, parent: a.id });
         node.hits.push(t);
         if (test) addTestRun(node, test.status, e, t);
         else if (e.isError) node.errors++;
@@ -345,7 +353,7 @@ function buildFlow(events: SessionEvent[], cwd?: string) {
         const name = test ? TESTS_LABEL : e.name;
         const id = `${sub.id}:tool:${name}`;
         const node =
-          nodes.get(id) ?? addNode({ id, kind: "tool", label: name, appearAt: t, turn: sub.turn, parent: sub.id });
+          nodes.get(id) ?? addNode({ id, kind: "tool", ...toolLabel(name), appearAt: t, turn: sub.turn, parent: sub.id });
         node.hits.push(t);
         if (test) addTestRun(node, test.status, e, t);
         else if (e.isError) node.errors++;

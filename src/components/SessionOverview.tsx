@@ -1,6 +1,7 @@
 import type { SessionSummary } from "@/lib/schema";
-import { formatDuration, formatTokens, freshTokens, middleTruncate, shortPath, toolErrorCount, toolInputSummary } from "@/lib/format";
+import { formatDuration, formatTokens, freshTokens, groupFiles, shortPath, toolErrorCount, toolInputSummary, toolName } from "@/lib/format";
 import { IDLE_MIN_MS, type SessionInsights } from "@/lib/insights";
+import { PathText, ToolName } from "./Names";
 import { EndBadge } from "./SessionEnd";
 import { TestStatusPill } from "./TestRuns";
 
@@ -60,19 +61,6 @@ function Bar({ label, value, max, color, hint }: { label: string; value: number;
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-
-/** Changed files grouped by directory, relative to the session's cwd. */
-function groupFiles(files: string[], cwd?: string) {
-  const groups = new Map<string, { name: string; full: string }[]>();
-  for (const f of files) {
-    const rel = shortPath(f, cwd);
-    const i = rel.lastIndexOf("/");
-    const dir = i > 0 ? rel.slice(0, i) : ".";
-    if (!groups.has(dir)) groups.set(dir, []);
-    groups.get(dir)!.push({ name: rel.slice(i + 1), full: f });
-  }
-  return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b));
-}
 
 /** Agent Health: possible loops, idle time and how the session ended. */
 function Health({ insights, cwd }: { insights: SessionInsights; cwd?: string }) {
@@ -134,7 +122,7 @@ function Health({ insights, cwd }: { insights: SessionInsights; cwd?: string }) 
                 {loops.slice(0, 5).map((l) => (
                   <li key={l.id} className="flex min-w-0 gap-2" title={JSON.stringify(l.input)}>
                     <span className="shrink-0 text-orange-300">{l.count}×</span>
-                    <span className="shrink-0 text-amber-200">{l.tool}</span>
+                    <ToolName raw={l.tool} className="shrink-0 text-amber-200" />
                     <span className="truncate text-zinc-400">{shortPath(toolInputSummary(l.input), cwd)}</span>
                   </li>
                 ))}
@@ -263,14 +251,15 @@ export function SessionOverview({ s, insights }: { s: SessionSummary; insights?:
         <Panel title="Tool usage">
           <div className="space-y-1.5">
             {tools.map(([name, t]) => (
-              <div key={name} className="grid grid-cols-[minmax(0,10rem)_1fr_auto] items-center gap-3 text-sm">
-                <span className="truncate font-mono text-zinc-300" title={name}>
-                  {name}
-                </span>
+              <div key={name} className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_auto] items-center gap-3 text-sm">
+                <div className="min-w-0 font-mono text-xs" title={name}>
+                  <div className="truncate text-zinc-300">{toolName(name).name}</div>
+                  {toolName(name).server && <div className="truncate text-[10px] text-zinc-400">{toolName(name).server}</div>}
+                </div>
                 <div className="h-2 rounded-full bg-zinc-800">
                   <div className="h-2 rounded-full bg-amber-500/80" style={{ width: `${(t.count / maxTool) * 100}%` }} />
                 </div>
-                <span className="w-36 text-right font-mono text-xs text-zinc-300">
+                <span className="w-40 whitespace-nowrap text-right font-mono text-xs text-zinc-300">
                   {t.count}× {t.errors > 0 && <span className="text-red-300">{t.errors} failed </span>}
                   <span className="text-zinc-400">{formatDuration(t.totalDurationMs)}</span>
                 </span>
@@ -282,19 +271,24 @@ export function SessionOverview({ s, insights }: { s: SessionSummary; insights?:
 
       {s.filesChanged.length > 0 && (
         <Panel title={`Changed files (${s.filesChanged.length})`}>
-          <div className="grid gap-3 @2xl:grid-cols-2 @[90rem]:grid-cols-1">
-            {groupFiles(s.filesChanged, s.cwd).map(([dir, files]) => (
-              <div key={dir} className="min-w-0">
-                <div className="truncate font-mono text-xs text-zinc-400" title={dir}>
-                  {middleTruncate(dir, 56)}/
-                </div>
-                <ul className="mt-0.5 font-mono text-xs text-emerald-300">
-                  {files.map((f) => (
-                    <li key={f.full} className="truncate pl-3" title={shortPath(f.full, s.cwd)}>
-                      {f.name}
-                    </li>
+          <div className="space-y-4">
+            {groupFiles(s.filesChanged, s.cwd).map(({ root, dirs }) => (
+              <div key={root ?? ""}>
+                {root && <PathText path={`${root}/`} className="mb-2 block border-b border-zinc-800 pb-1 font-mono text-xs text-zinc-300" />}
+                <div className="grid gap-3 @2xl:grid-cols-2 @[90rem]:grid-cols-1">
+                  {dirs.map(([dir, files]) => (
+                    <div key={dir} className="min-w-0">
+                      <PathText path={`${dir}/`} className="block font-mono text-xs text-zinc-400" />
+                      <ul className="mt-0.5 font-mono text-xs text-emerald-300">
+                        {files.map((f) => (
+                          <li key={f.full} className="truncate pl-3" title={shortPath(f.full, s.cwd)}>
+                            {f.name}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
                   ))}
-                </ul>
+                </div>
               </div>
             ))}
           </div>

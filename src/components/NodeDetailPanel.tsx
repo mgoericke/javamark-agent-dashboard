@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { NodeDetails, DetailEvent } from "@/lib/node-details";
 import { formatDuration, formatTokens, shortPath, toolInputSummary } from "@/lib/format";
+import { ToolName } from "./Names";
 import { FullText } from "./FullText";
 import { Splitter, useStoredNumber } from "./Splitter";
 
@@ -102,7 +103,7 @@ function EventItem({
       return (
         <details className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-2.5" open={single}>
           <summary className="flex cursor-pointer items-baseline gap-2 text-xs">
-            <span className="font-mono font-semibold text-amber-200">{e.name}</span>
+            <ToolName raw={e.name} className="shrink-0 font-mono font-semibold text-amber-200" />
             <span className="min-w-0 flex-1 truncate font-mono text-zinc-400">{shortPath(toolInputSummary(e.input), cwd)}</span>
             <span className="shrink-0 font-mono text-zinc-400">
               {e.isError && <span className="mr-1 rounded bg-red-500/15 px-1 text-red-300">failed</span>}
@@ -240,6 +241,7 @@ export function NodeDetailPanel({
             className="truncate text-sm font-semibold text-zinc-100 outline-none"
             title={data?.node.sublabel ?? data?.node.label}>
             {data?.node.kind === "file" ? shortPath(data.node.sublabel ?? data.node.label, data.cwd) : (data?.node.label ?? nodeId)}
+            {data?.node.kind === "tool" && data.node.sublabel && <span className="font-normal text-zinc-400"> · {data.node.sublabel}</span>}
           </h4>
         </div>
         <button

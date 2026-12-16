@@ -20,6 +20,7 @@ import { createContext, memo, use, useCallback, useEffect, useMemo, useRef, useS
 import { layoutFlow, type FlowGraph, type FlowNode, type FlowNodeKind } from "@/lib/graph";
 import { flowViewport, isLongGraph, type FlowView } from "@/lib/flow-view";
 import { formatClock } from "@/lib/format";
+import { PathText } from "./Names";
 import { ModelLabels } from "./ModelTrail";
 import { KIND_TITLE, NodeDetailPanel } from "./NodeDetailPanel";
 import { useWideLayout } from "./DetailLayout";
@@ -66,7 +67,7 @@ const AgentNode = memo(function AgentNode({ data }: NodeProps<FlowRFNode>) {
   const st = data.readOnly ? READ_FILE_STYLE : KIND_STYLE[data.kind];
   const actions = use(NodeActions);
   const model = use(ModelLabels).get(data.id);
-  const title = model ? [model.title, data.sublabel].filter(Boolean).join("\n") : data.sublabel ?? data.label;
+  const title = model || data.kind === "tool" ? [model?.title ?? data.label, data.sublabel].filter(Boolean).join("\n") : data.sublabel ?? data.label;
   const name = model ? `Agent: ${model.title}` : `${KIND_TITLE[data.kind]}: ${data.kind === "file" ? (data.sublabel ?? data.label) : data.label}`;
   return (
     <AnimatePresence>
@@ -107,7 +108,11 @@ const AgentNode = memo(function AgentNode({ data }: NodeProps<FlowRFNode>) {
             <span className={`${st.text} text-sm`} aria-hidden>
               {model?.switched ? <span className="text-amber-300">↪</span> : st.icon}
             </span>
-            <span className={`truncate text-xs font-semibold ${st.text}`}>{model?.label ?? data.label}</span>
+            {data.kind === "file" ? (
+              <PathText path={data.label} className={`text-xs font-semibold ${st.text}`} />
+            ) : (
+              <span className={`truncate text-xs font-semibold ${st.text}`}>{model?.label ?? data.label}</span>
+            )}
             {data.count > 1 && (
               <motion.span
                 key={data.count}

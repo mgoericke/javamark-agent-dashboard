@@ -1,7 +1,7 @@
 {
   "name": "javamark-agent-dashboard",
   "displayName": "javamark Agent Dashboard",
-  "version": "0.12.1",
+  "version": "0.12.2",
   "description": "Agent Live for the javamark agent dashboard: forwards Claude Code hook events to the dashboard on your own machine (127.0.0.1:3737), so running sessions update the moment a tool call starts.",
   "author": {
     "name": "mgoericke",

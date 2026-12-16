@@ -1,5 +1,6 @@
 import type { SessionEvent } from "@/lib/schema";
 import { formatDuration, formatOffset, middleTruncate, shortPath, toolInputSummary } from "@/lib/format";
+import { ToolName } from "./Names";
 import { DiffView } from "./DiffView";
 import { FullText } from "./FullText";
 import { clipText, fullTextRef } from "@/lib/fulltext-ref";
@@ -69,7 +70,7 @@ function Body({ e, cwd, sessionId, marks = {} }: { e: SessionEvent; cwd?: string
       return (
         <details className="group text-sm">
           <summary className="flex cursor-pointer items-baseline gap-2">
-            <span className="font-mono font-semibold text-amber-200">{marks.test ? marks.test.runner : e.name}</span>
+            <ToolName raw={marks.test ? marks.test.runner : e.name} className="shrink-0 font-mono font-semibold text-amber-200" />
             <span className="truncate font-mono text-xs text-zinc-400">{shortPath(toolInputSummary(e.input), cwd).slice(0, 160)}</span>
             <span className="ml-auto shrink-0 font-mono text-xs text-zinc-400">
               {marks.loop && (

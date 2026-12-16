@@ -55,6 +55,54 @@ export function middleTruncate(path: string, max = 48): string {
   return `…/${out}`;
 }
 
+/**
+ * Readable tool name. MCP tools are logged as `mcp__<server>__<tool>`; the tool is what
+ * matters, so it comes first. Connector ids (UUIDs) are cut to their first block.
+ */
+export function toolName(raw: string): { name: string; server?: string } {
+  const m = raw.match(/^mcp__(.+?)__(.+)$/);
+  if (!m) return { name: raw };
+  return { name: m[2], server: m[1].replace(/^([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f-]+$/i, "$1") };
+}
+
+/**
+ * Changed files by directory. Files in the session's folder are relative to it; files
+ * elsewhere share a `root` heading (their common parent) instead of repeating it.
+ */
+export function groupFiles(files: string[], cwd?: string) {
+  const inside = files.filter((f) => !cwd || f.startsWith(cwd + "/"));
+  const outside = files.filter((f) => !inside.includes(f));
+  const section = (paths: { full: string; rel: string }[], root?: string) => {
+    const dirs = new Map<string, { name: string; full: string }[]>();
+    for (const { full, rel } of paths) {
+      const i = rel.lastIndexOf("/");
+      const dir = i > 0 ? rel.slice(0, i) : ".";
+      dirs.set(dir, [...(dirs.get(dir) ?? []), { name: rel.slice(i + 1), full }]);
+    }
+    return { root, dirs: [...dirs.entries()].sort(([a], [b]) => a.localeCompare(b)) };
+  };
+  const out = [];
+  if (inside.length) out.push(section(inside.map((full) => ({ full, rel: shortPath(full, cwd) }))));
+  // One section per project-like folder: `~/a/b/project`, or the first three levels elsewhere.
+  const rels = outside.map((full) => ({ full, rel: shortPath(full) }));
+  const common = (list: string[]) => {
+    const split = list.map((r) => r.split("/").slice(0, -1));
+    let n = 0;
+    while (split[0][n] !== undefined && split.every((p) => p[n] === split[0][n])) n++;
+    return split[0].slice(0, n);
+  };
+  const byTop = new Map<string, typeof rels>();
+  for (const r of rels) {
+    const key = r.rel.split("/").slice(0, -1).slice(0, 4).join("/");
+    byTop.set(key, [...(byTop.get(key) ?? []), r]);
+  }
+  for (const [, list] of [...byTop.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    const root = common(list.map((r) => r.rel)).join("/");
+    out.push(section(list.map((r) => ({ full: r.full, rel: r.rel.slice(root.length + 1) })), root || "/"));
+  }
+  return out;
+}
+
 export function formatDate(iso?: string): string {
   if (!iso) return "–";
   return new Date(iso).toLocaleString("en-US", {
