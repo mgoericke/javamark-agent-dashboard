@@ -1,3 +1,5 @@
+import { ModelTrail } from "@/components/ModelTrail";
+import { modelTrail } from "@/lib/model-trail";
 import Link from "next/link";
 import { Suspense } from "react";
 import { limits } from "@/lib/limits";
@@ -154,6 +156,7 @@ async function Detail({ searchParams }: { searchParams: SearchParams }) {
                 details
               </span>
             </h3>
+            <ModelTrail key={s.id} sessionId={s.id} turns={modelTrail(session.events)} />
             <FlowReplay key={s.id} sessionId={s.id} graph={graph} />
           </section>
         }
