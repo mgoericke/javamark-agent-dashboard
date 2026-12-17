@@ -8,6 +8,7 @@ import { clipText, fullTextRef } from "@/lib/fulltext-ref";
 import { ShowInGraph, TimelineFilter, type TimelineFilterKind } from "./TimelineFilter";
 import type { IdleGap, LoopGroup, SessionInsights } from "@/lib/insights";
 import { EndBadge } from "./SessionEnd";
+import { subagentNames } from "@/lib/subagent-names";
 import type { TestRun, TestWarning } from "@/lib/test-runs";
 import { TestStatusPill, TestWarningRow } from "./TestRuns";
 
@@ -208,13 +209,14 @@ export function Timeline({
     errors: 0,
     loops: loopOf.size,
     idle: insights?.gaps.length ?? 0,
-    tests: testOf.size + (insights?.tests.warnings.length ?? 0),
+    tests: testOf.size,
   };
   for (const e of visible) {
     const k = filterKind(e);
     if (k) counts[k]++;
     if (e.kind === "tool_call" && e.isError) counts.errors++;
   }
+  const subagentName = subagentNames(visible);
   let turn = 0;
   return (
     <TimelineFilter counts={counts}>
@@ -266,8 +268,11 @@ export function Timeline({
                     </span>
                   )}
                   {e.agentId && (
-                    <span className="mr-2 rounded bg-pink-500/15 px-1.5 py-0.5 font-mono text-[10px] text-pink-300">
-                      {e.agentId}
+                    <span
+                      className="mr-2 rounded bg-pink-500/15 px-1.5 py-0.5 font-mono text-[10px] text-pink-300"
+                      title={`Inside subagent ${e.agentId}`}
+                    >
+                      ↳ {subagentName.get(e.agentId) ?? "subagent"}
                     </span>
                   )}
                   <Body e={e} cwd={cwd} sessionId={sessionId} marks={marks} />

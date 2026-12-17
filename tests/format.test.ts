@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupFiles, toolName } from "@/lib/format";
+import { groupFiles, toolInputSummary, toolName } from "@/lib/format";
 
 describe("toolName", () => {
   it("puts the MCP tool first and keeps the server", () => {
@@ -33,5 +33,14 @@ describe("groupFiles", () => {
   });
   it("handles a file directly below the root", () => {
     expect(groupFiles(["/x.txt"], "/Users/a/app")).toEqual([{ root: "/", dirs: [[".", [{ name: "x.txt", full: "/x.txt" }]]] }]);
+  });
+});
+
+describe("toolInputSummary", () => {
+  it("shows the file path for OpenCode's camelCase input", () => {
+    expect(toolInputSummary({ filePath: "/p/src/a.ts", oldString: "x", newString: "y" })).toBe("/p/src/a.ts");
+  });
+  it("prefers the search pattern over the search folder", () => {
+    expect(toolInputSummary({ pattern: "TODO", path: "/p/src" })).toBe("TODO");
   });
 });
