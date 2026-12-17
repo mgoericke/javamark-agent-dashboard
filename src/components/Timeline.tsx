@@ -5,7 +5,7 @@ import { ToolName } from "./Names";
 import { DiffView } from "./DiffView";
 import { FullText } from "./FullText";
 import { clipText, fullTextRef } from "@/lib/fulltext-ref";
-import { ShowInGraph, TimelineFilter, type TimelineFilterKind } from "./TimelineFilter";
+import { ShowInGraph, SubagentBadge, TimelineFilter, type TimelineFilterKind } from "./TimelineFilter";
 import type { IdleGap, LoopGroup, SessionInsights } from "@/lib/insights";
 import { EndBadge } from "./SessionEnd";
 import { subagentNames } from "@/lib/subagent-names";
@@ -227,6 +227,7 @@ export function Timeline({
           const marks: RowMarks = { loop: loopOf.get(e.id), slow: slow.get(e.id), test: testOf.get(e.id) };
           const test = marks.test;
           const gap = gapBefore.get(e.id);
+          const sub = e.agentId ? subagentName.get(e.agentId) : undefined;
           return [
             gap && <IdleRow key={`idle-${e.id}`} gap={gap} />,
             header !== undefined && (
@@ -268,12 +269,11 @@ export function Timeline({
                     </span>
                   )}
                   {e.agentId && (
-                    <span
-                      className="mr-2 rounded bg-pink-500/15 px-1.5 py-0.5 font-mono text-[10px] text-pink-300"
-                      title={`Inside subagent ${e.agentId}`}
-                    >
-                      ↳ {subagentName.get(e.agentId) ?? "subagent"}
-                    </span>
+                    <SubagentBadge
+                      agentId={e.agentId}
+                      name={sub?.name ?? "subagent"}
+                      startEventId={sub && eventNodes[sub.startEventId] ? sub.startEventId : undefined}
+                    />
                   )}
                   <Body e={e} cwd={cwd} sessionId={sessionId} marks={marks} />
                 </div>

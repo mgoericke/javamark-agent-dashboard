@@ -14,6 +14,9 @@ describe("subagentNames", () => {
       { ...base, id: "4", kind: "assistant_message", text: "b", agentId: "ag2", timestamp: at(4) },
       { ...base, id: "5", kind: "assistant_message", text: "c", agentId: "ag1", timestamp: at(5) },
     ] as SessionEvent[];
-    expect(Object.fromEntries(subagentNames(events))).toEqual({ ag1: "explore", ag2: "code-reviewer" });
+    expect(Object.fromEntries(subagentNames(events))).toEqual({
+      ag1: { name: "explore", startEventId: "1" },
+      ag2: { name: "code-reviewer", startEventId: "2" },
+    });
   });
 });

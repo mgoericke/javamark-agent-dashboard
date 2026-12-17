@@ -76,10 +76,27 @@ export function TimelineFilter({ counts, children }: { counts: Record<TimelineFi
 }
 
 /** Row action: select the matching node in the flow graph. */
+export const showInGraph = (eventId: string) => window.dispatchEvent(new CustomEvent("show-in-graph", { detail: eventId }));
+
+/** Small pink badge on rows inside a subagent; opens that subagent in the flow graph. */
+export function SubagentBadge({ name, agentId, startEventId }: { name: string; agentId: string; startEventId?: string }) {
+  const cls = "mr-2 rounded bg-pink-500/15 px-1.5 py-0.5 font-mono text-[10px] text-pink-300";
+  if (!startEventId) return <span className={cls} title={`Inside subagent ${agentId}`}>↳ {name}</span>;
+  return (
+    <button
+      onClick={() => showInGraph(startEventId)}
+      className={`${cls} cursor-pointer hover:bg-pink-500/25 hover:text-pink-200`}
+      title={`Inside subagent ${agentId}: show it in the flow graph`}
+    >
+      ↳ {name}
+    </button>
+  );
+}
+
 export function ShowInGraph({ eventId }: { eventId: string }) {
   return (
     <button
-      onClick={() => window.dispatchEvent(new CustomEvent("show-in-graph", { detail: eventId }))}
+      onClick={() => showInGraph(eventId)}
       className="shrink-0 rounded px-1.5 text-[11px] text-zinc-400 opacity-0 transition-opacity hover:text-violet-300 focus:opacity-100 group-hover/row:opacity-100"
       title="Show this step in the flow graph"
     >
