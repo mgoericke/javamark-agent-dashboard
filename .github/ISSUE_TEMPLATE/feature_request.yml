@@ -1,0 +1,16 @@
+name: Feature idea
+description: Suggest something the dashboard should show or do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to see or understand about your agent?
+      description: Describe the situation, not only the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: How could the dashboard help? Sketches and screenshots welcome.

@@ -1,5 +1,10 @@
 # javamark agent dashboard
 
+[![Release](https://img.shields.io/github/v/release/mgoericke/javamark-agent-dashboard?label=release)](https://github.com/mgoericke/javamark-agent-dashboard/releases)
+[![License: MIT](https://img.shields.io/github/license/mgoericke/javamark-agent-dashboard)](LICENSE)
+[![Node.js >= 22.13](https://img.shields.io/badge/node-%3E%3D22.13-brightgreen)](https://nodejs.org)
+[![Works with Claude Code and OpenCode](https://img.shields.io/badge/works%20with-Claude%20Code%20%C2%B7%20OpenCode-7c3aed)](#quickstart)
+
 **Ever wondered what your coding agent is actually doing?** This is a local dashboard
 for [Claude Code](https://code.claude.com) and [OpenCode](https://opencode.ai) sessions: pick a session, see its tokens,
 tool calls, failures and changed files, and replay the whole run as an animated flow
@@ -7,6 +12,13 @@ graph (Prompt → Agent → Tools / Subagents → Files). Live sessions update w
 agent works.
 
 ![Dashboard: Agent Flow with tests node, dashed read edges and Agent Health badges](docs/screenshots/01-hero.png)
+
+<details>
+<summary><b>Agent Replay in action</b> (animated)</summary>
+
+![Agent Replay: the flow graph builds up step by step as the session is replayed](docs/screenshots/05-replay.gif)
+
+</details>
 
 Everything stays on your machine: the dashboard reads the transcripts Claude Code
 already writes to `~/.claude/projects` and OpenCode's session database in
