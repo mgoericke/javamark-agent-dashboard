@@ -75,7 +75,7 @@ export function LiveStatus({ state, lastUpdate }: { state: "connecting" | "open"
     <span className="flex items-center gap-1.5 text-[11px] text-zinc-400" title="Agent Live: connection to the dashboard server (transcripts, OpenCode database and Claude Code hooks)">
       <span className={`h-1.5 w-1.5 rounded-full ${color} ${state === "open" ? "motion-safe:animate-pulse" : ""}`} />
       {state === "open" ? "live" : state === "error" ? "disconnected" : "connecting…"}
-      {lastUpdate && <span className="text-zinc-500">· updated {new Date(lastUpdate).toLocaleTimeString("en-GB")}</span>}
+      {lastUpdate && <span className="text-zinc-400">· updated {new Date(lastUpdate).toLocaleTimeString("en-GB")}</span>}
     </span>
   );
 }

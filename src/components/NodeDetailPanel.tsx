@@ -10,6 +10,8 @@ import { Splitter, useStoredNumber } from "./Splitter";
 
 const INSPECTOR = { default: 440, min: 320, max: 960 };
 import { fullTextRef } from "@/lib/fulltext-ref";
+import { classifyTestRun } from "@/lib/test-runs";
+import { TestStatusPill } from "./TestRuns";
 
 type State = { status: "loading" } | { status: "error"; message: string } | { status: "ok"; data: NodeDetails };
 
@@ -101,14 +103,21 @@ function EventItem({
           </div>
         </details>
       );
-    case "tool_call":
+    case "tool_call": {
+      const test = classifyTestRun(e);
       return (
         <details className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-2.5" open={single}>
           <summary className="flex cursor-pointer items-baseline gap-2 text-xs">
             <ToolName raw={e.name} className="max-w-[65%] shrink-0 truncate font-mono font-semibold text-amber-200" />
             <span className="min-w-0 flex-1 truncate font-mono text-zinc-400">{shortPath(toolInputSummary(e.input), cwd)}</span>
             <span className="shrink-0 font-mono text-zinc-400">
-              {e.isError && <span className="mr-1 rounded bg-red-500/15 px-1 text-red-300">failed</span>}
+              {test ? (
+                <span className="mr-1">
+                  <TestStatusPill run={test} withCounts={false} />
+                </span>
+              ) : (
+                e.isError && <span className="mr-1 rounded bg-red-500/15 px-1 text-red-300">failed</span>
+              )}
               {e.output === undefined ? "running…" : formatDuration(e.durationMs)}
             </span>
           </summary>
@@ -135,6 +144,7 @@ function EventItem({
           </div>
         </details>
       );
+    }
     case "subagent":
       return (
         <Block label={`Task · ${e.subagentType ?? "subagent"}`} tone="pink">
@@ -231,7 +241,7 @@ export function NodeDetailPanel({
       <header className="flex items-start gap-2 border-b border-zinc-800 px-4 py-3">
         <div className="min-w-0 flex-1">
           <div className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
-            <span className="text-zinc-500">Agent Inspector · </span>
+            <span className="text-zinc-400">Agent Inspector · </span>
             {data ? KIND_TITLE[data.node.kind] : "…"}
             {data && data.node.hits.length > 1 && ` · ${data.node.hits.length}×`}
             {data && data.node.errors > 0 && <span className="text-red-300"> · {data.node.errors} failed</span>}

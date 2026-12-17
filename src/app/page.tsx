@@ -106,20 +106,29 @@ async function Detail({ searchParams }: { searchParams: SearchParams }) {
           <TestBadge tests={insights.tests} />
           <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-zinc-300">{projectName(s.cwd)}</span>
           {s.gitBranch && <span className="font-mono">⎇ {s.gitBranch}</span>}
-          <span>{formatDate(s.startedAt)}</span>
-          {s.models.length > 0 && <span>· {s.models.join(", ")}</span>}
-          {s.agentVersion ? <span>· {agentLabel(s.source)} {s.agentVersion}</span> : <span>· {agentLabel(s.source)}</span>}
-          <span className="font-mono text-zinc-500" title={`Session ${s.id}`}>
-            · {s.id.slice(0, s.source === "opencode" ? 14 : 8)}
+          <span className="inline-flex flex-wrap items-center gap-x-1.5">
+            {[
+              <span key="date">{formatDate(s.startedAt)}</span>,
+              s.models.length > 0 && <span key="models">{s.models.join(", ")}</span>,
+              <span key="agent">
+                {agentLabel(s.source)}
+                {s.agentVersion ? ` ${s.agentVersion}` : ""}
+              </span>,
+              <span key="id" className="font-mono" title={`Session ${s.id}`}>
+                {s.id.slice(0, s.source === "opencode" ? 14 : 8)}
+              </span>,
+              Boolean(s.maskedSecrets) && (
+                <span
+                  key="masked"
+                  title="Values that look like secrets (API keys, tokens, passwords, private keys) are shown as ••••••••. The transcript itself is unchanged. Start with --no-mask-secrets to show them."
+                >
+                  {s.maskedSecrets} {s.maskedSecrets === 1 ? "secret" : "secrets"} masked
+                </span>
+              ),
+            ]
+              .filter(Boolean)
+              .flatMap((item, i) => (i ? [<span key={`sep-${i}`} aria-hidden className="text-zinc-600">·</span>, item] : [item]))}
           </span>
-          {Boolean(s.maskedSecrets) && (
-            <span
-              className="text-zinc-500"
-              title="Values that look like secrets (API keys, tokens, passwords, private keys) are shown as ••••••••. The transcript itself is unchanged. Start with --no-mask-secrets to show them."
-            >
-              · {s.maskedSecrets} {s.maskedSecrets === 1 ? "secret" : "secrets"} masked
-            </span>
-          )}
           <a
             href={`/pulse?s=${encodeURIComponent(s.id)}`}
             target="agent-pulse"
@@ -147,7 +156,7 @@ async function Detail({ searchParams }: { searchParams: SearchParams }) {
         flow={
           <section className="flex min-h-0 flex-1 flex-col">
             <h3 className="mb-3 flex flex-wrap items-center gap-x-2 text-sm font-semibold text-zinc-200">
-              Agent Flow <span className="font-normal text-zinc-500">&amp; Replay</span>
+              Agent Flow <span className="font-normal text-zinc-400">&amp; Replay</span>
               <span className="text-xs font-normal text-zinc-400">
                 <span className="text-sky-300">❯ Prompt</span> → <span className="text-violet-300">✦ Agent</span> →{" "}
                 <span className="text-amber-300">⚙ Tools</span> / <span className="text-pink-300">⑂ Subagents</span> →{" "}
@@ -184,8 +193,8 @@ export default function Home({ searchParams }: PageProps<"/">) {
           <h1 className="text-lg font-semibold tracking-tight">
             <span className="text-zinc-500">javamark</span> agent<span className="text-violet-400">·</span>dashboard
           </h1>
-          <p className="flex items-center justify-between gap-2 text-xs text-zinc-400">
-            What is my coding agent doing?
+          <p className="text-xs text-zinc-400">What is my coding agent doing?</p>
+          <p className="mt-2 text-xs">
             <a
               href="/pulse"
               target="agent-pulse"
@@ -195,7 +204,7 @@ export default function Home({ searchParams }: PageProps<"/">) {
               ✦ Agent Pulse <span className="font-normal text-violet-300/70">experimental</span>
             </a>
           </p>
-          <p className="mt-0.5 font-mono text-[10px] text-zinc-500" title="Version · commit · build">
+          <p className="mt-0.5 font-mono text-[10px] text-zinc-400" title="Version · commit · build">
             {buildInfo().label}
           </p>
           <div className="mt-2">

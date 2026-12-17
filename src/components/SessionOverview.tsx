@@ -105,7 +105,7 @@ function Health({ insights, cwd }: { insights: SessionInsights; cwd?: string }) 
                   </a>
                 </li>
               ))}
-              {tests.warnings.length > 4 && <li className="text-zinc-500">+{tests.warnings.length - 4} more</li>}
+              {tests.warnings.length > 4 && <li className="text-zinc-400">+{tests.warnings.length - 4} more</li>}
             </ul>
           )}
         </dd>
@@ -126,7 +126,7 @@ function Health({ insights, cwd }: { insights: SessionInsights; cwd?: string }) 
                     <span className="truncate text-zinc-400">{shortPath(toolInputSummary(l.input), cwd)}</span>
                   </li>
                 ))}
-                {loops.length > 5 && <li className="text-zinc-500">+{loops.length - 5} more</li>}
+                {loops.length > 5 && <li className="text-zinc-400">+{loops.length - 5} more</li>}
               </ul>
             </>
           )}

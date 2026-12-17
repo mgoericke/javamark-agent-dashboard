@@ -152,7 +152,7 @@ export function ProjectPicker({
                   {o.live && <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" title="Live session" />}
                   <span className="font-mono text-xs text-zinc-400">{o.count}</span>
                 </div>
-                {o.path && <div className="truncate font-mono text-[11px] text-zinc-500">{o.path}</div>}
+                {o.path && <div className="truncate font-mono text-[11px] text-zinc-400">{o.path}</div>}
               </li>
             ))}
             {options.length === 0 && <li className="px-3 py-2 text-sm text-zinc-400">No project matches.</li>}
