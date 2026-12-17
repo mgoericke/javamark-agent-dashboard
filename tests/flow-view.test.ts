@@ -44,6 +44,13 @@ describe("flowViewport", () => {
     for (const n of g.nodes) expect(onScreen(g, n.id, v)).toBe(true);
   });
 
+  it("treats a mid-length session that only fits zoomed far out as long", () => {
+    const mid = session(3, ["Read", "Write", "Edit", "Bash", "Glob", "Grep"]);
+    const fit = Math.min((size.w - 48) / Math.max(...mid.nodes.map((n) => n.x + 220)), (size.h - 48) / Math.max(...mid.nodes.map((n) => n.y + nodeHeight(n))));
+    expect(fit).toBeLessThan(0.8);
+    expect(isLongGraph(mid, size)).toBe(true);
+  });
+
   it("starts a long session at its newest turn, readable", () => {
     expect(isLongGraph(long, size)).toBe(true);
     const v = flowViewport(long, size, "latest");

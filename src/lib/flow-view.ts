@@ -16,8 +16,8 @@ interface Size {
   h: number;
 }
 
-/** Below this zoom the node labels can't be read any more. */
-const READABLE = 0.5;
+/** Below this zoom the 11px node labels shrink under ~9px and are hard to read. */
+const READABLE = 0.8;
 /** Free space around the graph, in screen pixels. */
 const PAD = 24;
 
