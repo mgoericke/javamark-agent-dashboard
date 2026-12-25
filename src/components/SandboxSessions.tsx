@@ -1,15 +1,21 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { sessionHref, ALL_PROJECTS } from "@/lib/projects";
 import type { SandboxStatus } from "@/lib/sandbox-status";
 
-export function SandboxSessions() {
+export function SandboxSessions({ onSessions }: { onSessions: () => void }) {
   const [snapshot, setSnapshot] = useState<SandboxStatus>();
   useEffect(() => {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
+    let pending = false;
+    let off = false;
     async function update() {
+      if (pending || off || document.hidden) return;
+      clearTimeout(timer);
+      pending = true;
       try {
         const response = await fetch("/api/sandboxes", {
           cache: "no-store",
@@ -18,16 +24,28 @@ export function SandboxSessions() {
         if (!response.ok) throw Error();
         const data: SandboxStatus = await response.json();
         if (controller.signal.aborted) return;
-        setSnapshot(data);
-        if (data.state === "off") return;
+        setSnapshot((previous) =>
+          data.state === "unavailable" && !data.rows.length && previous
+            ? { ...previous, state: "unavailable" }
+            : data,
+        );
+        off = data.state === "off";
       } catch {
         if (controller.signal.aborted) return;
-        setSnapshot({ state: "unavailable", auto: false, rows: [] });
+        setSnapshot((previous) => ({
+          state: "unavailable",
+          auto: previous?.auto ?? false,
+          rows: previous?.rows ?? [],
+        }));
+      } finally {
+        pending = false;
       }
-      timer = setTimeout(update, 5000);
+      if (!off) timer = setTimeout(update, 5000);
     }
+    document.addEventListener("visibilitychange", update);
     void update();
     return () => {
+      document.removeEventListener("visibilitychange", update);
       controller.abort();
       clearTimeout(timer);
     };
@@ -37,8 +55,20 @@ export function SandboxSessions() {
     <div className="sandbox-sessions">
       <div className="integration-heading">
         <h2>Claude Code sessions</h2>
-        <a href={sessionHref(undefined, ALL_PROJECTS, "host")}>Host</a>
-        <a href={sessionHref(undefined, ALL_PROJECTS)}>All environments</a>
+        <Link
+          prefetch={false}
+          onNavigate={onSessions}
+          href={sessionHref(undefined, ALL_PROJECTS, "host")}
+        >
+          Host
+        </Link>
+        <Link
+          prefetch={false}
+          onNavigate={onSessions}
+          href={sessionHref(undefined, ALL_PROJECTS)}
+        >
+          All environments
+        </Link>
       </div>
       <div role="status">
         {(!snapshot || status === "starting") && <p>Looking for sandboxes…</p>}
@@ -84,18 +114,23 @@ export function SandboxSessions() {
               <div>
                 <strong>{row.name}</strong>
                 <div className="integration-note">
-                  {row.count} {row.count === 1 ? "session" : "sessions"}
+                  {row.count}{" "}
+                  {row.count === 1
+                    ? "session transcript"
+                    : "session transcripts"}
                   {!online && row.count > 0 && " · Last snapshot"}
-                  {row.limited && " · Import limit reached"}
+                  {online && row.limited && " · Import limit reached"}
                 </div>
               </div>
               <span data-ok={online}>{label}</span>
-              <a
+              <Link
+                prefetch={false}
+                onNavigate={onSessions}
                 aria-label={"View sessions for " + row.name}
                 href={sessionHref(undefined, ALL_PROJECTS, "sbx:" + row.name)}
               >
                 View sessions →
-              </a>
+              </Link>
             </div>
           );
         })}

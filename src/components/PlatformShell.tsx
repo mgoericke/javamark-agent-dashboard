@@ -285,7 +285,9 @@ export function PlatformShell({
                   <p>Changes apply to this browser only.</p>
                 </>
               )}
-              {panel === "Sandboxes" && <SandboxSessions />}
+              {panel === "Sandboxes" && (
+                <SandboxSessions onSessions={() => setPanel("Sessions")} />
+              )}
               {panel !== "Help & FAQ" && <IntegrationStatus panel={panel} />}
               {panel === "Sandboxes" && (
                 <>

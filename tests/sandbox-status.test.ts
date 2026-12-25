@@ -79,6 +79,9 @@ it("serves only local, path-free status and never returns raw transcript fields"
     const request = (host: string) =>
       new Request("http://localhost/api/sandboxes", { headers: { host } });
     expect((await GET(request("example.com"))).status).toBe(403);
+    const crossSite = request("localhost:3744");
+    crossSite.headers.set("sec-fetch-site", "cross-site");
+    expect((await GET(crossSite)).status).toBe(403);
     writeFileSync(
       mirror.manifest + ".status",
       JSON.stringify({
