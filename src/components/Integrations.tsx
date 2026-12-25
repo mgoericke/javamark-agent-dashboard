@@ -6,6 +6,8 @@ import type { Detection, Integrations } from "@/lib/integrations";
 const statusNames = {
   configured: "Registered",
   found: "Detected",
+  unverified: "Verify registration",
+  launcher: "Command found",
   checkout: "Local checkout",
   missing: "Not detected",
   unregistered: "Not registered",
@@ -29,6 +31,7 @@ function ComponentRow({
     "missing",
     "invalid",
     "unregistered",
+    "unverified",
     "unsupported",
   ].includes(item.status);
   return (
@@ -51,6 +54,8 @@ function ComponentRow({
 }
 
 function webNote(item: Detection, sandbox: boolean) {
+  if (item.status === "launcher")
+    return "A launcher is on PATH. Package details could not be verified.";
   if (item.status === "unsupported")
     return sandbox
       ? "Requires Node.js 22.18 or later."
@@ -154,9 +159,11 @@ export function IntegrationStatus({
                   note={
                     data.plugin.status === "configured"
                       ? "Registered in the global OpenCode configuration."
-                      : data.plugin.status === "invalid"
-                        ? "Check the plugin files and global OpenCode configuration."
-                        : "Use the router installer to register the plugin in OpenCode."
+                      : data.plugin.status === "unverified"
+                        ? "An alternate path or JSONC file was found. Verify registration in the standalone router."
+                        : data.plugin.status === "invalid"
+                          ? "Check the plugin files and global OpenCode configuration."
+                          : "Use the router installer to register the plugin in OpenCode."
                   }
                 />
                 <ComponentRow

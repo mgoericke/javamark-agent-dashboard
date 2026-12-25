@@ -6,6 +6,7 @@ import {
   writeFileSync,
   symlinkSync,
   existsSync,
+  realpathSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -137,6 +138,56 @@ describe("optional host integrations", () => {
       expect(data.router).toEqual({ status: "found", version: "0.20.0" });
       expect(data.mirror).toBe(true);
       expect(existsSync(join(home, "executed"))).toBe(false);
+    },
+  );
+
+  it("reports alternate config paths without claiming the editor accepts them", async () => {
+    const entry = register();
+    put(config + "c", "// JSONC");
+    expect((await probe()).plugin.status).toBe("unverified");
+    put(
+      config,
+      JSON.stringify({ plugins: [{ ...entry, package: entry.package + "/" }] }),
+    );
+    expect((await probe()).plugin.status).toBe("unverified");
+    put(config, "{}");
+    expect((await probe()).plugin.status).toBe("unregistered");
+  });
+  it.skipIf(process.platform === "win32")(
+    "handles a symlinked home and wrapper commands",
+    async () => {
+      const entry = register();
+      symlinkSync(home, join(home, "alias"));
+      put(
+        config,
+        JSON.stringify({
+          plugins: [{ ...entry, package: realpathSync(entry.package) }],
+        }),
+      );
+      put("bin/javamark-agent-router", "#!/bin/sh\nexit 1");
+      const result = await probe({ home: join(home, "alias") });
+      expect(result.plugin.status).toBe("unverified");
+      expect(result.router).toEqual({ status: "launcher" });
+    },
+  );
+  it("rejects oversized and non-file configuration without exposing data", async () => {
+    register();
+    put(config, " ".repeat(2 * 1024 * 1024) + "{}");
+    expect((await probe()).plugin.status).toBe("invalid");
+    rmSync(join(home, config));
+    mkdirSync(join(home, config));
+    expect((await probe()).plugin.status).toBe("invalid");
+  });
+  it.skipIf(process.platform !== "win32")(
+    "resolves npm global Windows launchers",
+    async () => {
+      put("bin/javamark-agent-router.cmd", "");
+      put(
+        "bin/node_modules/javamark-agent-router/package.json",
+        JSON.stringify({ name: "javamark-agent-router", version: "0.20.0" }),
+      );
+      put("bin/node_modules/javamark-agent-router/dist/cli.js", "");
+      expect((await probe()).router.status).toBe("found");
     },
   );
 });

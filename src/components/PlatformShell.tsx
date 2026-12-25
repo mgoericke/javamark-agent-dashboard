@@ -16,7 +16,7 @@ const questions = [
   [
     "Settings",
     "What does Detected mean?",
-    "Settings checks local installation metadata. Detected means the command is on PATH. Local checkout means a package directory was supplied at launch. Registered means the plugin has a global OpenCode entry. Check again repeats the checks without starting services.",
+    "Settings checks local installation metadata. Detected means the command is on PATH. For web tools, the package and entry point are also checked. Command found means only the launcher was identified. Local checkout means a package directory was supplied at launch. Registered means the plugin has a global OpenCode entry. Check again repeats the checks without starting services.",
   ],
   [
     "Sessions",

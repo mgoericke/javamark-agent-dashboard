@@ -1,17 +1,12 @@
 import { constants } from "node:fs";
 import { access, readFile, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import {
-  delimiter,
-  dirname,
-  isAbsolute,
-  join,
-  normalize,
-  sep,
-} from "node:path";
+import { delimiter, dirname, isAbsolute, join, resolve, sep } from "node:path";
 
 type Status =
   | "found"
+  | "launcher"
+  | "unverified"
   | "missing"
   | "invalid"
   | "configured"
@@ -108,6 +103,7 @@ async function webApp(
       ? join(dirname(command), "node_modules", name)
       : dirname(dirname(command!)));
   const pkg = await metadata(join(root, "package.json"));
+  if (!dir && (!pkg || pkg.name !== name)) return { status: "launcher" };
   const v = pkg && version(pkg.version);
   if (!pkg || pkg.name !== name || !v) return { status: "invalid" };
   const built = await file(join(root, "dist/cli.js"));
@@ -139,10 +135,21 @@ async function routerPlugin(home: string): Promise<Detection> {
   const v = (pkg && version(pkg.version)) || undefined;
   if (config === false || !Array.isArray(plugins))
     return { status: "invalid", version: v };
+  // Resolve only the expected installation, never paths supplied by plugin entries.
+  const canonical = await realpath(target).catch(() => target);
   const entries = plugins.filter((entry) => {
     const path = object(entry) ? entry.package : entry;
-    return typeof path === "string" && normalize(path) === target;
+    return (
+      typeof path === "string" &&
+      isAbsolute(path) &&
+      [target, canonical].includes(resolve(path))
+    );
   });
+  if (
+    config === null &&
+    (await file(join(home, ".config/opencode/opencode.jsonc")))
+  )
+    return { status: "unverified", version: v };
   if (pkg === null && !entries.length) return { status: "missing" };
   if (
     !pkg ||
@@ -160,6 +167,9 @@ async function routerPlugin(home: string): Promise<Detection> {
     (settings.mode !== "auto" && settings.mode !== "session")
   )
     return { status: "invalid", version: v };
+  // The standalone editor looks up the literal target, even for equivalent paths.
+  if (entries[0].package !== target)
+    return { status: "unverified", version: v };
   return { status: "configured", version: v };
 }
 
