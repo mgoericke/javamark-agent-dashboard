@@ -8,10 +8,16 @@ import {
   type ReactNode,
 } from "react";
 
+import { IntegrationStatus } from "./Integrations";
 import { useRouter } from "next/navigation";
 
 const repository = "https://github.com/mgoericke/javamark-agent-";
 const questions = [
+  [
+    "Settings",
+    "What does Detected mean?",
+    "Settings checks local installation metadata. Detected means the command is on PATH. Local checkout means a package directory was supplied at launch. Registered means the plugin has a global OpenCode entry. Check again repeats the checks without starting services.",
+  ],
   [
     "Sessions",
     "How do I follow a session?",
@@ -278,6 +284,7 @@ export function PlatformShell({
                   <p>Changes apply to this browser only.</p>
                 </>
               )}
+              {panel !== "Help & FAQ" && <IntegrationStatus panel={panel} />}
               {panel === "Sandboxes" && (
                 <>
                   <h2>Follow Claude Code sessions</h2>

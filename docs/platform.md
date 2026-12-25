@@ -21,3 +21,19 @@ Start from PR #29 at ebccf6f. The main branch at 9c88e73 also includes documenta
 ## Smoke checks
 
 Open a session link, switch panels and return. Verify the selected session and filters, keyboard navigation, replay and the separate Pulse link. Check both themes, list visibility, help search and preference persistence. Run npm test, npm run lint, npm run typecheck and npm run build before release.
+
+## Optional integration discovery
+
+Open Settings for a host overview or a tool panel for a focused view. Check again reads fresh metadata. The dashboard never executes discovered tools, reads Sandbox UI tokens, starts services or installs packages during these checks.
+
+The dashboard looks for sbx, opencode, agent-sandbox-ui and javamark-agent-router on its own PATH. Versions come from package metadata or recognizable Homebrew and mise install paths. An unknown version is omitted. For local development, give the dashboard absolute paths to the Sandbox web-ui package and the built Router package at startup. Explicit paths take precedence over PATH.
+
+```sh
+AGENT_DASHBOARD_SANDBOX_DIR=/path/to/javamark-agent-sandbox/web-ui \
+AGENT_DASHBOARD_ROUTER_DIR=/path/to/javamark-agent-router \
+node bin/cli.mjs
+```
+
+The global router check follows the installer convention in ~/.local/share/javamark-agent-router/plugin and ~/.config/opencode/opencode.json. It checks registration separately from the standalone configurator. Custom plugin locations, project-only configurations and JSONC files are outside this check. Node requirements apply to the dashboard runtime. Metadata cannot establish whether a service is running, a provider is signed in or an IDE plugin is installed.
+
+GET /api/integrations returns status labels, optional versions and the sandbox discovery flag. No paths, model IDs or configuration values are included.
