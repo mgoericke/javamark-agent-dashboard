@@ -417,11 +417,7 @@ that runs into a possible loop) and starts over a little after they finish, so A
 Live and Agent Pulse have something to show. `node scripts/demo-live.mjs <dir> --speed 4`
 plays them faster.
 
-## License
-
-[MIT](LICENSE)
-
-### Follow Claude Code in Docker Sandboxes (experimental)
+## Follow Claude Code in Docker Sandboxes (experimental)
 
 Run `node bin/cli.mjs --auto-sandboxes` from the checkout to include **all running
 Claude sandboxes**, including ones started later. For a fixed allowlist instead,
@@ -435,10 +431,15 @@ Without either flag, the dashboard never calls sbx.
 Only select trusted sandboxes. The CLI checks the running state before using
 `sbx exec` to read main Claude JSONL transcripts every three seconds. No mount,
 agent plugin or extra port is required. The dashboard keeps unmasked temporary
-copies in a private folder until normal exit. A forced kill can leave files behind.
+copies in a private folder and deletes them when it stops (Ctrl+C or closing the
+terminal). A forced kill can leave files behind.
 Sandbox summaries are excluded from the persistent index. If a sandbox goes
 offline, the last snapshot remains visible and the CLI warns you.
 
 Per sandbox the first version scans the 100 newest main transcripts, up to 32 MiB
 per file and 128 MiB total. Separate subagent files, live hooks and OpenCode
 databases inside sandboxes are not imported.
+
+## License
+
+[MIT](LICENSE)

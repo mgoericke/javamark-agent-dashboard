@@ -229,7 +229,8 @@ const server = spawn(process.execPath, [nextBin, "start", "-H", host, "-p", Stri
   stdio: ["ignore", "inherit", "inherit"],
 });
 server.on("exit", (code) => process.exit(code ?? 0));
-for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => server.kill(sig));
+// SIGHUP: the terminal window was closed. Exiting through the server runs the cleanup above.
+for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => server.kill(sig));
 
 if (await waitForServer()) {
   console.log(`\n  ✦ javamark agent dashboard: ${url}${project ? `\n  Project filter: ${project} (change it in the sidebar)` : ""}\n  Live events: install the Claude Code plugin (see README) or keep it transcript-only.\n  Ctrl+C to stop.\n`);
