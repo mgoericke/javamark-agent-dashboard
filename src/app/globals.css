@@ -71,7 +71,7 @@ body:has(.session-pending)::before {
 color-scheme:light;
 --background:#f7f8fc;--foreground:#1e293b;
 --color-zinc-950:#fff;--color-zinc-900:#f3f5fa;--color-zinc-800:#dce1eb;--color-zinc-700:#c1cada;
---color-zinc-600:#75829a;--color-zinc-500:#596880;--color-zinc-400:#526078;--color-zinc-300:#36445e;
+--color-zinc-600:#5f6b82;--color-zinc-500:#596880;--color-zinc-400:#526078;--color-zinc-300:#36445e;
 --color-zinc-200:#273550;--color-zinc-100:#182338;--color-zinc-50:#111a2d;
 }
 :root[data-theme=light] aside{background:#fff}
@@ -106,17 +106,17 @@ color-scheme:light;
 :root[data-theme=light] { --color-yellow-400:#854d0e; --color-yellow-50:var(--color-yellow-400); --color-yellow-100:var(--color-yellow-400); --color-yellow-200:var(--color-yellow-400); --color-yellow-300:var(--color-yellow-400); --color-yellow-900:#fef3c7; --color-yellow-950:#fef3c7; }
 :root[data-theme=light] { --color-indigo-400:#4338ca; --color-indigo-50:var(--color-indigo-400); --color-indigo-100:var(--color-indigo-400); --color-indigo-200:var(--color-indigo-400); --color-indigo-300:var(--color-indigo-400); --color-indigo-900:#e0e7ff; --color-indigo-950:#e0e7ff; }
 
-[data-session-list=false] > div > aside { display:none }
+html[data-initial-hidden] [data-session-list] > div > aside, [data-session-list=false] > div > aside { display:none }
 .platform-nav {
   position:relative; z-index:12; display:flex; flex-direction:column; gap:6px; padding:12px 6px;
   background:var(--color-zinc-950); border-right:1px solid var(--color-zinc-800);
   font-size:13px; font-weight:550; color:var(--color-zinc-400);
 }
-.platform-nav[data-wide=true] { min-width:181px }
+html[data-initial-wide] .platform-nav, .platform-nav[data-wide=true] { min-width:181px }
 .platform-nav hr { margin:7px auto; width:80%; border-color:var(--color-zinc-800) }
 .platform-nav button { display:flex; align-items:center; gap:12px; cursor:pointer; padding:10px; border-radius:7px; position:relative; white-space:nowrap }
 .platform-nav button:hover { color:var(--foreground); background:var(--color-zinc-900) }
-.platform-nav button[aria-current] { color:var(--color-violet-300); background:var(--color-violet-950) }
+.platform-nav button[aria-pressed=true] { color:var(--color-violet-300); background:var(--color-violet-950) }
 .platform-nav svg { width:19px; height:19px; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; fill:none }
 .platform-nav[data-wide=false] button:is(:hover,:focus-visible)::after {
   content:attr(aria-label); position:absolute; left:45px; background:var(--color-zinc-900);
