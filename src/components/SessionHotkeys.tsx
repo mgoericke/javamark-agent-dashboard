@@ -5,7 +5,7 @@ import { useEffect } from "react";
 import { sessionHref } from "@/lib/projects";
 
 /** J / K move to the next / previous session in the sidebar. */
-export function SessionHotkeys({ ids, selectedId, project }: { ids: string[]; selectedId?: string; project?: string }) {
+export function SessionHotkeys({ ids, selectedId, project, environment }: { ids: string[]; selectedId?: string; project?: string; environment?: string }) {
   const router = useRouter();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -18,11 +18,11 @@ export function SessionHotkeys({ ids, selectedId, project }: { ids: string[]; se
       const next = ids[Math.min(ids.length - 1, Math.max(0, i + dir))];
       if (next && next !== selectedId) {
         e.preventDefault();
-        router.push(sessionHref(next, project));
+        router.push(sessionHref(next, project, environment));
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [ids, selectedId, project, router]);
+  }, [ids, selectedId, project, environment, router]);
   return null;
 }

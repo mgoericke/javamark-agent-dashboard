@@ -30,6 +30,7 @@ const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 export const isValidSessionId = (id: string) => SESSION_ID.test(id);
 
 interface TranscriptFile {
+  sandbox?: string;
   sessionId: string;
   file: string;
   projectDir: string;
@@ -37,7 +38,25 @@ interface TranscriptFile {
   size: number;
 }
 
-export async function listTranscriptFiles(root = projectsDir()): Promise<TranscriptFile[]> {
+interface SandboxSource { name: string; source: string; online: boolean }
+
+export async function sandboxSources(): Promise<SandboxSource[]> {
+  const file = process.env.AGENT_DASHBOARD_SBX_MANIFEST;
+  if (!file) return [];
+  const text = await fs.readFile(/*turbopackIgnore: true*/ file, "utf8").catch(() => "[]");
+  return JSON.parse(text);
+}
+
+export async function listTranscriptFiles(root?: string): Promise<TranscriptFile[]> {
+  if (root !== undefined) return scan(root);
+  const files = await scan(projectsDir());
+  for (const { source: dir, name: sandbox } of await sandboxSources()) {
+    for (const t of await scan(dir)) files.push({ ...t, sandbox });
+  }
+  return files;
+}
+
+async function scan(root: string): Promise<TranscriptFile[]> {
   let projects: string[];
   try {
     projects = await fs.readdir(/*turbopackIgnore: true*/ root);
@@ -58,7 +77,8 @@ export async function listTranscriptFiles(root = projectsDir()): Promise<Transcr
       const sessionId = name.slice(0, -".jsonl".length);
       if (!isValidSessionId(sessionId)) continue;
       const file = path.join(dir, name);
-      const st = await fs.stat(/*turbopackIgnore: true*/ file);
+      const st = await fs.stat(/*turbopackIgnore: true*/ file).catch(() => undefined);
+      if (!st?.isFile()) continue;
       out.push({ sessionId, file, projectDir: project, mtimeMs: st.mtimeMs, size: st.size });
     }
   }
@@ -163,6 +183,10 @@ async function parseSession(t: TranscriptFile, subs: SubagentFile[], textLimit: 
     tails.main.parser.result(),
     [...tails.subs.values()].map((x) => x.parser.result()),
   );
+  if (t.sandbox) {
+    session.summary.sandbox = t.sandbox;
+    for (const event of session.events) event.sessionId = t.sessionId;
+  }
   const approxBytes = [tails.main, ...tails.subs.values()].reduce((n, x) => n + x.parser.approxBytes, 0);
   return { session, approxBytes, tails };
 }
@@ -233,7 +257,7 @@ async function summaryOf(t: TranscriptFile): Promise<SessionSummary> {
   return once(`lite:${t.file}:${key}`, async () => {
     const full = cache.get(t.file);
     let summary: SessionSummary | undefined = full?.key === key ? full.session.summary : undefined;
-    if (!summary && !mem) {
+    if (!summary && !mem && !t.sandbox) {
       const stored = summaryIndex.get(t.file, key);
       if (stored) summary = JSON.parse(stored) as SessionSummary;
     }
@@ -243,7 +267,7 @@ async function summaryOf(t: TranscriptFile): Promise<SessionSummary> {
       const { session, tails } = await parseSession(t, subs, SUMMARY_TEXT_CHARS, prev);
       summary = { ...session.summary };
       delete summary.truncatedEvents; // only meaningful with the full text limit
-      summaryIndex.put(t.file, key, JSON.stringify(summary));
+      if (!t.sandbox) summaryIndex.put(t.file, key, JSON.stringify(summary));
       // Keep the state only for files that changed after a first look (live ones).
       liteTails.delete(t.file);
       if (mem || prev) {
@@ -282,6 +306,9 @@ export async function transcriptFingerprints(): Promise<Map<string, string>> {
   const files = await listTranscriptFiles();
   const out = new Map(files.map((t) => [t.sessionId, `${t.mtimeMs}:${t.size}`]));
   for (const [id, fp] of await openCodeFingerprints()) out.set(id, fp);
+  if (process.env.AGENT_DASHBOARD_SBX_MANIFEST) {
+    out.set("@environments", JSON.stringify((await sandboxSources()).map(s => [s.name, s.online])));
+  }
   return out;
 }
 
@@ -302,7 +329,7 @@ export async function listSessions(): Promise<SessionListItem[]> {
       ...(await summaryOf(t)),
       ...activity([t.mtimeMs, Date.parse(live.get(t.sessionId) ?? "")]),
       projectDir: t.projectDir,
-      transcriptPath: t.file,
+      transcriptPath: t.sandbox ? undefined : t.file,
     }));
   // Sessions only known from hooks so far (transcript not found).
   for (const oc of await listOpenCodeSessions()) {

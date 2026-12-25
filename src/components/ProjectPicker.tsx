@@ -42,7 +42,7 @@ export function ProjectPicker({
     if (fromUrl || serverDefault) return;
     const stored = localStorage.getItem(STORE_KEY);
     if (!stored || stored === ALL_PROJECTS || !projects.some((p) => p.key === stored)) return;
-    router.replace(sessionHref(params.get("s") ?? undefined, stored), { scroll: false });
+    router.replace(sessionHref(params.get("s") ?? undefined, stored, params.get("env")), { scroll: false });
   }, [fromUrl, serverDefault, projects, params, router]);
 
   const options: Option[] = useMemo(() => {
@@ -60,7 +60,7 @@ export function ProjectPicker({
     localStorage.setItem(STORE_KEY, key ?? ALL_PROJECTS);
     setOpen(false);
     setQuery("");
-    router.push(key ? sessionHref(undefined, key) : serverDefault ? `/?project=${ALL_PROJECTS}` : "/", { scroll: false });
+    router.push(sessionHref(undefined, key ?? (serverDefault ? ALL_PROJECTS : undefined), params.get("env")), { scroll: false });
   };
 
   const openList = () => {
@@ -160,5 +160,23 @@ export function ProjectPicker({
         </div>
       )}
     </div>
+  );
+}
+
+export function EnvironmentPicker({ options, current }: {
+  options: { value: string; label: string; count: number }[];
+  current?: string;
+}) {
+  const router = useRouter();
+  const params = useSearchParams();
+  return (
+    <label className="mx-2 mt-2 flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/60 px-3 py-2 text-xs text-zinc-400">
+      Environment
+      <select aria-label="Environment" value={current ?? ""}
+        className="min-w-0 flex-1 truncate bg-zinc-900 text-sm font-medium text-zinc-100 focus-visible:outline-violet-400"
+        onChange={e => router.push(sessionHref(undefined, params.get("project") ?? undefined, e.target.value), { scroll: false })}>
+        {options.map(o => <option key={o.value} value={o.value}>{o.label} · {o.count}</option>)}
+      </select>
+    </label>
   );
 }

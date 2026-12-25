@@ -155,6 +155,7 @@ export interface ToolStats {
 }
 
 export interface SessionSummary {
+  sandbox?: string;
   id: string;
   source: AgentSource;
   title: string;

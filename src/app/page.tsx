@@ -6,7 +6,7 @@ import { limits } from "@/lib/limits";
 import { buildInfo } from "@/lib/build-info";
 import { getSession } from "@/lib/claude/store";
 import { defaultProject, sessionsFor } from "@/lib/claude/project-filter";
-import { ProjectPicker } from "@/components/ProjectPicker";
+import { EnvironmentPicker, ProjectPicker } from "@/components/ProjectPicker";
 import { agentLabel, formatDate, projectName } from "@/lib/format";
 import { SessionList } from "@/components/SessionList";
 import { SessionOverview } from "@/components/SessionOverview";
@@ -24,13 +24,13 @@ type SearchParams = PageProps<"/">["searchParams"];
 
 async function selectedFrom(searchParams: SearchParams) {
   const sp = await searchParams;
-  const { all, sessions, filter, projects } = await sessionsFor(typeof sp.project === "string" ? sp.project : undefined);
-  const selectedId = (typeof sp.s === "string" ? sp.s : undefined) ?? sessions[0]?.id;
-  return { all, sessions, filter, projects, selectedId, fromUrl: typeof sp.project === "string" };
+  const { all, sessions, filter, environment, environments, projects } = await sessionsFor(typeof sp.project === "string" ? sp.project : undefined, typeof sp.env === "string" ? sp.env : undefined);
+  const selectedId = typeof sp.s === "string" && (!environment || sessions.some(s => s.id === sp.s)) ? sp.s : sessions[0]?.id;
+  return { all, sessions, filter, environment, environments, projects, selectedId, fromUrl: typeof sp.project === "string" };
 }
 
 async function Sidebar({ searchParams }: { searchParams: SearchParams }) {
-  const { all, sessions, filter, projects, selectedId, fromUrl } = await selectedFrom(searchParams);
+  const { all, sessions, filter, environment, environments, projects, selectedId, fromUrl } = await selectedFrom(searchParams);
   const sp = await searchParams;
   // Only a page of sessions is rendered; the selected one is always included.
   const pageSize = limits().pageSize;
@@ -40,13 +40,16 @@ async function Sidebar({ searchParams }: { searchParams: SearchParams }) {
   if (selected && !visible.includes(selected)) visible.push(selected);
   const rest = sessions.length - shown;
   const agents = [...new Set(all.map((x) => agentLabel(x.source)))].sort();
+  const projectParam = filter ?? (sp.project === "all" ? "all" : undefined);
   const more = new URLSearchParams({
-    ...(filter ? { project: filter } : {}),
+    ...(environment ? { env: environment } : {}),
+    ...(projectParam ? { project: projectParam } : {}),
     ...(selectedId ? { s: selectedId } : {}),
     n: String(shown + pageSize),
   });
   return (
     <>
+      <EnvironmentPicker options={environments} current={environment} />
       <ProjectPicker
         projects={projects}
         total={all.length}
@@ -59,7 +62,7 @@ async function Sidebar({ searchParams }: { searchParams: SearchParams }) {
         {filter ? `${sessions.length} of ${all.length}` : sessions.length} {agents.length === 1 ? `${agents[0]} ` : ""}sessions ·{" "}
         <kbd className="font-mono">J</kbd>/<kbd className="font-mono">K</kbd> to switch
       </p>
-      <SessionList sessions={visible} selectedId={selectedId} project={filter} showAgent={agents.length > 1} />
+      <SessionList sessions={visible} selectedId={selectedId} project={projectParam} environment={environment} showAgent={agents.length > 1} />
       {rest > 0 && (
         <Link
           href={`/?${more}`}
@@ -69,7 +72,7 @@ async function Sidebar({ searchParams }: { searchParams: SearchParams }) {
           Show {Math.min(rest, pageSize)} more ({rest} older)
         </Link>
       )}
-      <SessionHotkeys ids={visible.map((x) => x.id)} selectedId={selectedId} project={filter} />
+      <SessionHotkeys ids={visible.map((x) => x.id)} selectedId={selectedId} project={projectParam} environment={environment} />
     </>
   );
 }
@@ -104,6 +107,7 @@ async function Detail({ searchParams }: { searchParams: SearchParams }) {
             </a>
           )}
           <TestBadge tests={insights.tests} />
+          <span className="text-sky-300">{s.sandbox ? "Sandbox · " + s.sandbox : "Host"}</span>
           <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-zinc-300">{projectName(s.cwd)}</span>
           {s.gitBranch && <span className="font-mono">⎇ {s.gitBranch}</span>}
           <span className="inline-flex flex-wrap items-center gap-x-1.5">

@@ -420,3 +420,25 @@ plays them faster.
 ## License
 
 [MIT](LICENSE)
+
+### Follow Claude Code in Docker Sandboxes (experimental)
+
+Run `node bin/cli.mjs --auto-sandboxes` from the checkout to include **all running
+Claude sandboxes**, including ones started later. For a fixed allowlist instead,
+run `node bin/cli.mjs --sandbox shop-dev --sandbox another-box`.
+Use the names of running Claude sandboxes from `sbx ls`. Host Claude Code and
+OpenCode sessions remain available. The sidebar labels each sandbox by name.
+Use **Environment** to choose all sessions, Host or one sandbox, then narrow by
+project. Share a filtered view with `?env=host` or `?env=sbx:shop-dev`.
+Without either flag, the dashboard never calls sbx.
+
+Only select trusted sandboxes. The CLI checks the running state before using
+`sbx exec` to read main Claude JSONL transcripts every three seconds. No mount,
+agent plugin or extra port is required. The dashboard keeps unmasked temporary
+copies in a private folder until normal exit. A forced kill can leave files behind.
+Sandbox summaries are excluded from the persistent index. If a sandbox goes
+offline, the last snapshot remains visible and the CLI warns you.
+
+Per sandbox the first version scans the 100 newest main transcripts, up to 32 MiB
+per file and 128 MiB total. Separate subagent files, live hooks and OpenCode
+databases inside sandboxes are not imported.

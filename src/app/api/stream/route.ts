@@ -44,7 +44,7 @@ export async function GET(req: NextRequest) {
         if (raw.type === "live" && sessionId && raw.event.sessionId !== sessionId) return;
         const msg: BusMessage = raw.type === "live" ? { ...raw, event: maskLiveEvent(raw.event) } : raw;
         const id = msg.type === "live" ? msg.event.sessionId : msg.sessionId;
-        if (!filter) return send(msg.type, msg);
+        if (!filter || id === "@environments") return send(msg.type, msg);
         void inScope(id).then((ok) => ok && send(msg.type, msg), () => {});
       }, transcriptFingerprints);
       const ping = setInterval(() => send("ping", { t: Date.now() }), 15_000);
