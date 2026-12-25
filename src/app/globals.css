@@ -66,3 +66,72 @@ body:has(.session-pending)::before {
 @media (prefers-reduced-motion: reduce) {
   body:has(.session-pending)::before { animation: none; background: #a78bfa; }
 }
+
+:root[data-theme=light]{
+color-scheme:light;
+--background:#f7f8fc;--foreground:#1e293b;
+--color-zinc-950:#fff;--color-zinc-900:#f3f5fa;--color-zinc-800:#dce1eb;--color-zinc-700:#c1cada;
+--color-zinc-600:#75829a;--color-zinc-500:#596880;--color-zinc-400:#526078;--color-zinc-300:#36445e;
+--color-zinc-200:#273550;--color-zinc-100:#182338;--color-zinc-50:#111a2d;
+}
+:root[data-theme=light] aside{background:#fff}
+:root[data-theme=light] main>div>header{border-bottom:1px solid #dfe4ee;padding-bottom:16px}
+:root[data-theme=light] [class*="text-white"]{color:#1b2440}
+:root[data-theme=light] [class*="bg-black/"]{background:#e9edf580}
+:root[data-theme=light] [class*="bg-violet-600"]{color:#fff}
+:root[data-theme=light] ::-webkit-scrollbar-thumb{background:#cbd2e0}
+:root[data-theme=light] .react-flow{background:#fbfcff;--xy-background-color:#fbfcff;--xy-background-pattern-dots-color:#ccd5e5}
+:root[data-theme=light] .react-flow__background circle{fill:#c4cde0}
+:root[data-theme=light] .react-flow__controls-button{background:white;color:#334155;border-color:#d6ddeb;fill:#334155}
+:root[data-theme=light] .react-flow__controls-button:hover{background:#ece8fd}
+:root[data-theme=light] .react-flow__attribution{background:white;color:#5a667b}
+:root[data-theme=light] .react-flow__edge-path{stroke:#8995ae!important}
+:root[data-theme=light] [data-node-id]{box-shadow:0 2px 3px #36466c10!important}
+:root[data-theme=light] [data-node-id][aria-pressed=true]{outline:2px solid #6834cb}
+:root[data-theme=light] .react-flow__minimap{background:#f3f6fc!important}
+:root[data-theme=light] [class*="bg-[#05050a]"]{background:#f7f8fc}
+:root[data-theme=light] { --color-violet-400:#5f2db6; --color-violet-50:var(--color-violet-400); --color-violet-100:var(--color-violet-400); --color-violet-200:var(--color-violet-400); --color-violet-300:var(--color-violet-400); --color-violet-900:#eae3ff; --color-violet-950:#eae3ff; }
+:root[data-theme=light] { --color-sky-400:#075985; --color-sky-50:var(--color-sky-400); --color-sky-100:var(--color-sky-400); --color-sky-200:var(--color-sky-400); --color-sky-300:var(--color-sky-400); --color-sky-900:#d6eeff; --color-sky-950:#d6eeff; }
+:root[data-theme=light] { --color-orange-400:#a03e08; --color-orange-50:var(--color-orange-400); --color-orange-100:var(--color-orange-400); --color-orange-200:var(--color-orange-400); --color-orange-300:var(--color-orange-400); --color-orange-900:#ffebdb; --color-orange-950:#ffebdb; }
+:root[data-theme=light] { --color-amber-400:#894105; --color-amber-50:var(--color-amber-400); --color-amber-100:var(--color-amber-400); --color-amber-200:var(--color-amber-400); --color-amber-300:var(--color-amber-400); --color-amber-900:#ffedc1; --color-amber-950:#ffedc1; }
+:root[data-theme=light] { --color-pink-400:#9f175d; --color-pink-50:var(--color-pink-400); --color-pink-100:var(--color-pink-400); --color-pink-200:var(--color-pink-400); --color-pink-300:var(--color-pink-400); --color-pink-900:#fce0ef; --color-pink-950:#fce0ef; }
+:root[data-theme=light] { --color-emerald-400:#00634c; --color-emerald-50:var(--color-emerald-400); --color-emerald-100:var(--color-emerald-400); --color-emerald-200:var(--color-emerald-400); --color-emerald-300:var(--color-emerald-400); --color-emerald-900:#c7f5e4; --color-emerald-950:#c7f5e4; }
+:root[data-theme=light] { --color-teal-400:#026159; --color-teal-50:var(--color-teal-400); --color-teal-100:var(--color-teal-400); --color-teal-200:var(--color-teal-400); --color-teal-300:var(--color-teal-400); --color-teal-900:#c6f4f1; --color-teal-950:#c6f4f1; }
+:root[data-theme=light] { --color-red-400:#ad1d39; --color-red-50:var(--color-red-400); --color-red-100:var(--color-red-400); --color-red-200:var(--color-red-400); --color-red-300:var(--color-red-400); --color-red-900:#ffdddd; --color-red-950:#ffdddd; }
+:root[data-theme=light] { --color-blue-400:#204abe; --color-blue-50:var(--color-blue-400); --color-blue-100:var(--color-blue-400); --color-blue-200:var(--color-blue-400); --color-blue-300:var(--color-blue-400); --color-blue-900:#deeafe; --color-blue-950:#deeafe; }
+:root[data-theme=light] { --color-green-400:#116240; --color-green-50:var(--color-green-400); --color-green-100:var(--color-green-400); --color-green-200:var(--color-green-400); --color-green-300:var(--color-green-400); --color-green-900:#d2f7e3; --color-green-950:#d2f7e3; }
+:root[data-theme=light] { --color-cyan-400:#0e6471; --color-cyan-50:var(--color-cyan-400); --color-cyan-100:var(--color-cyan-400); --color-cyan-200:var(--color-cyan-400); --color-cyan-300:var(--color-cyan-400); --color-cyan-900:#d2eff9; --color-cyan-950:#d2eff9; }
+:root[data-theme=light] { --color-rose-400:#ab2044; --color-rose-50:var(--color-rose-400); --color-rose-100:var(--color-rose-400); --color-rose-200:var(--color-rose-400); --color-rose-300:var(--color-rose-400); --color-rose-900:#ffe0ec; --color-rose-950:#ffe0ec; }
+:root[data-theme=light] { --color-purple-400:#6825a5; --color-purple-50:var(--color-purple-400); --color-purple-100:var(--color-purple-400); --color-purple-200:var(--color-purple-400); --color-purple-300:var(--color-purple-400); --color-purple-900:#f2e5ff; --color-purple-950:#f2e5ff; }
+:root[data-theme=light] { --color-yellow-400:#854d0e; --color-yellow-50:var(--color-yellow-400); --color-yellow-100:var(--color-yellow-400); --color-yellow-200:var(--color-yellow-400); --color-yellow-300:var(--color-yellow-400); --color-yellow-900:#fef3c7; --color-yellow-950:#fef3c7; }
+:root[data-theme=light] { --color-indigo-400:#4338ca; --color-indigo-50:var(--color-indigo-400); --color-indigo-100:var(--color-indigo-400); --color-indigo-200:var(--color-indigo-400); --color-indigo-300:var(--color-indigo-400); --color-indigo-900:#e0e7ff; --color-indigo-950:#e0e7ff; }
+
+[data-session-list=false] > div > aside { display:none }
+.platform-nav {
+  position:relative; z-index:12; display:flex; flex-direction:column; gap:6px; padding:12px 6px;
+  background:var(--color-zinc-950); border-right:1px solid var(--color-zinc-800);
+  font-size:13px; font-weight:550; color:var(--color-zinc-400);
+}
+.platform-nav[data-wide=true] { min-width:181px }
+.platform-nav hr { margin:7px auto; width:80%; border-color:var(--color-zinc-800) }
+.platform-nav button { display:flex; align-items:center; gap:12px; cursor:pointer; padding:10px; border-radius:7px; position:relative; white-space:nowrap }
+.platform-nav button:hover { color:var(--foreground); background:var(--color-zinc-900) }
+.platform-nav button[aria-current] { color:var(--color-violet-300); background:var(--color-violet-950) }
+.platform-nav svg { width:19px; height:19px; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; fill:none }
+.platform-nav[data-wide=false] button:is(:hover,:focus-visible)::after {
+  content:attr(aria-label); position:absolute; left:45px; background:var(--color-zinc-900);
+  border:1px solid var(--color-zinc-700); padding:5px 9px; border-radius:6px; color:var(--foreground)
+}
+.platform-footer { display:flex; gap:18px; padding:7px 20px; font-size:12px; color:var(--color-zinc-400); border-top:1px solid var(--color-zinc-800) }
+.platform-footer span { margin-right:auto; color:var(--color-violet-300) }
+.platform-footer a:hover,.platform-panel a:hover { color:var(--color-violet-300); text-decoration:underline }
+.platform-panel section { max-width:820px; margin:auto; padding:44px 24px; font-size:14px }
+.platform-panel h1 { font-size:28px; font-weight:650; letter-spacing:-.03em; margin-bottom:22px }
+.platform-panel h2 { font-size:13px; color:var(--color-violet-300); font-weight:600; margin:26px 0 4px }
+.platform-panel input[type=search] { width:100%; padding:11px 14px; border:1px solid var(--color-zinc-700); background:var(--color-zinc-900); border-radius:7px }
+.platform-panel details,.platform-panel label { border-bottom:1px solid var(--color-zinc-800) }
+.platform-panel summary,.platform-panel label { padding:14px 0; cursor:pointer; font-weight:550 }
+.platform-panel label { display:flex; justify-content:space-between; accent-color:#8055d6 }
+.platform-panel summary::marker,.platform-panel a { color:var(--color-violet-300) }
+.platform-panel a { margin-right:22px }
+.platform-panel p { margin:12px 0 18px; line-height:1.65; color:var(--color-zinc-400) }

@@ -1,3 +1,4 @@
+import { PlatformShell } from "@/components/PlatformShell";
 import { ModelTrail } from "@/components/ModelTrail";
 import { modelTrail } from "@/lib/model-trail";
 import Link from "next/link";
@@ -190,27 +191,16 @@ const Loading = ({ label }: { label: string }) => (
 );
 
 export default function Home({ searchParams }: PageProps<"/">) {
+  const info = buildInfo();
   return (
-    <div className="flex h-screen flex-col md:flex-row">
+    <PlatformShell version={info.version} build={info.label}>
+    <div className="flex h-full flex-col md:flex-row">
       <aside className="flex max-h-[38vh] shrink-0 flex-col border-b border-zinc-800 bg-zinc-950 md:max-h-none md:w-80 md:border-b-0 md:border-r">
         <header className="border-b border-zinc-800 px-4 py-4">
           <h1 className="text-lg font-semibold tracking-tight">
             <span className="text-zinc-500">javamark</span> agent<span className="text-violet-400">·</span>dashboard
           </h1>
           <p className="text-xs text-zinc-400">What is my coding agent doing?</p>
-          <p className="mt-2 text-xs">
-            <a
-              href="/pulse"
-              target="agent-pulse"
-              className="shrink-0 rounded-md border border-violet-500/30 bg-violet-500/10 px-2 py-0.5 font-medium text-violet-200 hover:border-violet-400/60"
-              title="Agent Pulse (experimental): all live sessions at a glance, made for a second screen when several agents run in parallel (opens in its own window)"
-            >
-              ✦ Agent Pulse <span className="font-normal text-violet-300/70">experimental</span>
-            </a>
-          </p>
-          <p className="mt-0.5 font-mono text-[10px] text-zinc-400" title="Version · commit · build">
-            {buildInfo().label}
-          </p>
           <div className="mt-2">
             <Suspense fallback={<LiveStatus state="connecting" />}>
               <LiveUpdates />
@@ -229,5 +219,6 @@ export default function Home({ searchParams }: PageProps<"/">) {
         </Suspense>
       </main>
     </div>
+    </PlatformShell>
   );
 }
