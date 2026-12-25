@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { SandboxSessions } from "./SandboxSessions";
 import { IntegrationStatus } from "./Integrations";
 import { useRouter } from "next/navigation";
 
@@ -36,7 +37,7 @@ const questions = [
   [
     "Sandboxes",
     "How do I see sandbox sessions?",
-    "Start the dashboard with --auto-sandboxes or --sandbox NAME. Use the environment filter to switch between Host and available Claude Code sandboxes.",
+    "Use Sandboxes to open a Claude Code session list or switch Environment in Sessions. Discovery requires --auto-sandboxes or --sandbox NAME at launch. Only follow trusted sandboxes. Unmasked copies are kept temporarily on the host until normal shutdown.",
   ],
   [
     "Sandboxes",
@@ -284,16 +285,10 @@ export function PlatformShell({
                   <p>Changes apply to this browser only.</p>
                 </>
               )}
+              {panel === "Sandboxes" && <SandboxSessions />}
               {panel !== "Help & FAQ" && <IntegrationStatus panel={panel} />}
               {panel === "Sandboxes" && (
                 <>
-                  <h2>Follow Claude Code sessions</h2>
-                  <p>
-                    Launch the dashboard with <code>--auto-sandboxes</code> to
-                    discover running sandboxes, or <code>--sandbox NAME</code>{" "}
-                    to follow one. Choose an environment in Sessions to filter
-                    the list.
-                  </p>
                   <h2>Manage sandboxes</h2>
                   <p>
                     Creation, networking and IDE access are available in the

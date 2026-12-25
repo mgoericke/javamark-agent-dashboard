@@ -37,3 +37,11 @@ node bin/cli.mjs
 The global router check follows the installer convention in ~/.local/share/javamark-agent-router/plugin and ~/.config/opencode/opencode.json. It checks registration separately from the standalone configurator. Custom plugin locations, project-only configurations and JSONC files are outside this check. Node requirements apply to the dashboard runtime. Metadata cannot establish whether a service is running, a provider is signed in or an IDE plugin is installed.
 
 GET /api/integrations returns status labels, optional versions and the sandbox discovery flag. No paths, model IDs or configuration values are included.
+
+## Following sandbox sessions
+
+Launch with `--auto-sandboxes` for all trusted running Claude sandboxes, or repeat `--sandbox NAME` for an explicit list. This remains opt-in. The dashboard reads temporary unmasked copies of Claude main transcripts. Normal CLI shutdown removes the copies. See the README for limits.
+
+The Sandboxes panel polls a small CLI status snapshot while open. It distinguishes discovery failure, a failed read, an offline snapshot and a successful scan with no sessions. The count is the number of mirrored files. It does not disclose transcript text or local file paths. Other providers inside sandboxes are outside this iteration.
+
+View sessions opens an environment with all projects selected, so an unrelated host project cannot hide a sandbox session. Changing the environment also clears the current project. Project selection, pagination and session links retain the selected environment.

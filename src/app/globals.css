@@ -158,3 +158,12 @@ html[data-initial-wide] .platform-nav, .platform-nav[data-wide=true] { min-width
 .integration-row > span { display:flex; align-items:center; gap:8px; white-space:nowrap; font-size:13px; color:var(--color-amber-400) }
 .integration-row > span[data-ok=true] { color:var(--color-emerald-400) }
 .integration-row > span::before { content:""; width:6px; height:6px; background:currentColor; border-radius:50% }
+
+.sandbox-sessions .integration-heading h2, .sandbox-sessions .integration-row > div {
+  margin-right:auto;
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+.platform-panel .sandbox-sessions a { margin:0; font-size:13px; white-space:nowrap }
+.platform-panel .sandbox-sessions p, .platform-panel .sandbox-sessions summary { font-size:13px; color:var(--color-zinc-400) }
+.sandbox-sessions .integration-row { padding:18px 0 }

@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { promisify } from "node:util";
 
 const exec = promisify(execFile);
@@ -34,6 +34,21 @@ export function sandboxMirror(names, invoke = run, auto = false) {
     sources.set(name, { name, source, dir, online: false });
   }
   for (const name of selected) add(name);
+  // Separate public status from the private source paths used by the session store.
+  let previousStatus;
+  function report(state) {
+    const rows = [...sources.values()].map(({name, dir, online, failed, limited}) => ({
+      name, state: online ? "online" : failed ? "failed" : "offline",
+      count: [...files.keys()].filter(file => file.startsWith(dir + sep)).length,
+      limited: !!limited,
+    }));
+    const json = JSON.stringify({state, auto, rows});
+    if (json === previousStatus) return;
+    writeFileSync(manifest + ".status.part", json, { mode: 0o600 });
+    renameSync(manifest + ".status.part", manifest + ".status");
+    previousStatus = json;
+  }
+  report("starting");
   let previous;
   function save() {
     const json = JSON.stringify([...sources.values()].map(({ name, source, online }) => ({ name, source, online })));
@@ -56,6 +71,7 @@ export function sandboxMirror(names, invoke = run, auto = false) {
     } catch {
       for (const item of sources.values()) item.online = false;
       save();
+      report("unavailable");
       warn("sbx", "unavailable. Showing last known sessions.");
       return;
     }
@@ -68,6 +84,7 @@ export function sandboxMirror(names, invoke = run, auto = false) {
     for (const item of sources.values()) {
       const { name, dir } = item;
       item.online = false;
+      item.failed = false;
       const box = boxes.find(b => b?.name === name && b.agent === "claude" && b.status === "running");
       if (!box) {
         warn(name, "not a running Claude sandbox. Showing last known sessions.");
@@ -81,9 +98,11 @@ export function sandboxMirror(names, invoke = run, auto = false) {
           .sort((a,b) => Number(b[1]) - Number(a[1]));
         let budget = 128 * 1024 * 1024;
         const keep = new Set();
+        let limited = entries.length > 100;
         for (const [, stamp, bytes, relative] of entries.slice(0, 100)) {
           const size = Number(bytes);
-          if (!size || size > maxBytes || size > budget) continue;
+          if (!size) continue;
+          if (size > maxBytes || size > budget) { limited = true; continue; }
           budget -= size;
           const file = join(dir, "sbx_" + digest(JSON.stringify([name, box.id, relative])) + ".jsonl");
           keep.add(file);
@@ -96,18 +115,21 @@ export function sandboxMirror(names, invoke = run, auto = false) {
           files.set(file, stamp + ":" + bytes);
         }
         for (const file of files.keys()) {
-          if (file.startsWith(dir + "/") && !keep.has(file)) {
+          if (file.startsWith(dir + sep) && !keep.has(file)) {
             rmSync(file, { force: true });
             files.delete(file);
           }
         }
+        item.limited = limited;
         item.online = true;
         errors.delete(name);
       } catch {
+        item.failed = true;
         warn(name, "read failed. Showing last known sessions.");
       }
     }
     save();
+    report("ready");
   }
   return { manifest, refresh, close: () => rmSync(root, { recursive: true, force: true }) };
 }
