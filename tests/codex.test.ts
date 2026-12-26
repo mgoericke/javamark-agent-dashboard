@@ -117,6 +117,23 @@ describe("Codex rollouts", () => {
     expect(s.summary.durationMs).toBe(302000);
   });
 
+  it("counts only new activity in a standalone fork while retaining parent events for replay", async () => {
+    const usage = (s: number, input_tokens: number) =>
+      event(s, { type: "token_count", info: { total_token_usage: { input_tokens } } });
+    writeFileSync(file, header + parentHeader + msg(-15, "user", "Parent task") +
+      call(-14, "old", "exec_command", { cmd: "pwd" }) + result(-12, "old", "/dev/parent") +
+      usage(-10, 100) + prompt + usage(3, 120));
+    const expected = { title: "Fix the tests", tokens: { input: 20 }, userPromptCount: 1, toolCallCount: 0 };
+    expect((await listSessions())[0]).toMatchObject(expected);
+    const fork = (await getSession(sessionId))!;
+    expect(fork.summary).toMatchObject(expected);
+    expect(fork.events).toContainEqual(expect.objectContaining({ kind: "user_prompt", text: "Parent task" }));
+    expect(pulseOf({ ...fork, live: false })).toMatchObject({ tokens: 20, tokensPerMin: 4, callsPerMin: 0 });
+    appendFileSync(file, usage(4, 120) + usage(5, 135));
+    expect((await getSession(sessionId))!.summary.tokens.input).toBe(35);
+    expect((await listSessions())[0].tokens.input).toBe(35);
+  });
+
   it("does not count the parent's work twice when a child inherits history", async () => {
     const history = prompt + call(2, "shared", "exec_command", { cmd: "pytest" }) +
       result(3, "shared", "Process exited with code 0\n1 passed in 1.0s") +
