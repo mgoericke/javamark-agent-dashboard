@@ -561,11 +561,11 @@ export function promptTitle(text: string, max = 80): string | undefined {
 }
 
 export function summarize(id: string, events: SessionEvent[], meta: TranscriptMeta): SessionSummary {
-  // Codex forks may retain older parent events for replay. Their own elapsed
-  // and active time starts at the first (authoritative) rollout header.
+  // Parse inherited history for replay and cumulative token baselines. Only
+  // events from the rollout's own start belong in this session's summary.
   const codexStart = meta.source === "codex" && meta.startedAt ? Date.parse(meta.startedAt) : NaN;
   const hasCodexStart = Number.isFinite(codexStart);
-  const timingEvents = hasCodexStart ? events.filter((e) => Date.parse(e.timestamp) >= codexStart) : events;
+  const ownEvents = hasCodexStart ? events.filter((e) => Date.parse(e.timestamp) >= codexStart) : events;
   let tokens = emptyUsage();
   const tokensByModel: Record<string, TokenUsage> = {};
   const toolUsage: SessionSummary["toolUsage"] = {};
@@ -578,7 +578,7 @@ export function summarize(id: string, events: SessionEvent[], meta: TranscriptMe
   let firstPrompt: string | undefined;
 
   let truncatedEvents = 0;
-  for (const e of events) {
+  for (const e of ownEvents) {
     if (e.truncated) truncatedEvents++;
     switch (e.kind) {
       case "token_usage": {
@@ -611,19 +611,18 @@ export function summarize(id: string, events: SessionEvent[], meta: TranscriptMe
         subagentCount++;
         break;
       case "system":
-        if (e.subtype === "turn_duration" && e.durationMs !== undefined &&
-          (!hasCodexStart || Date.parse(e.timestamp) >= codexStart)) {
+        if (e.subtype === "turn_duration" && e.durationMs !== undefined) {
           activeDurationMs = (activeDurationMs ?? 0) + e.durationMs;
         }
         break;
     }
   }
 
-  const times = timingEvents.map((e) => Date.parse(e.timestamp)).filter(Number.isFinite);
+  const times = ownEvents.map((e) => Date.parse(e.timestamp)).filter(Number.isFinite);
   if (hasCodexStart) {
     times.push(codexStart);
     // Results update the original call and may be the last record in the log.
-    for (const e of timingEvents) {
+    for (const e of ownEvents) {
       if (e.kind === "tool_call" && e.completedAt) times.push(Date.parse(e.completedAt));
     }
   }
@@ -633,7 +632,7 @@ export function summarize(id: string, events: SessionEvent[], meta: TranscriptMe
   // Everything but the pauses in which nothing happened. Turn times reported by the agent
   // count if they are higher: they include silent thinking, but miss interrupted turns.
   if (durationMs !== undefined) {
-    const idle = detectIdleGaps(timingEvents).reduce((a, g) => (g.kind === "tool" ? a : a + g.durationMs), 0);
+    const idle = detectIdleGaps(ownEvents).reduce((a, g) => (g.kind === "tool" ? a : a + g.durationMs), 0);
     activeDurationMs = Math.min(durationMs, Math.max(durationMs - idle, activeDurationMs ?? 0));
   }
   const title =

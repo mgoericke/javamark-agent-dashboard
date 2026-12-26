@@ -99,7 +99,10 @@ const TEST_FILE = /(^|[\\/])(tests?|__tests__|spec)[\\/]|\.(test|spec)\.[\w]+$|_
 
 /** Turns a parsed session into a Pulse snapshot. `now` only matters for the rates. */
 export function pulseOf(session: ParsedSession & SessionActivity, now = Date.now()): PulseSession {
-  const { summary: s, events } = session;
+  const { summary: s } = session;
+  // A fork's replay can begin before its own session_start marker.
+  const start = s.source === "codex" ? session.events.findIndex((e) => e.kind === "session_start") : 0;
+  const events = start > 0 ? session.events.slice(start) : session.events;
   const insights = analyzeSession(events, { live: session.live });
   const testByEvent = new Map(insights.tests.runs.map((r) => [r.eventId, r]));
   const changedByTool = new Set(events.filter((e) => e.kind === "file_change").map((e) => e.toolUseId));
