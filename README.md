@@ -449,6 +449,23 @@ that runs into a possible loop) and starts over a little after they finish, so A
 Live and Agent Pulse have something to show. `node scripts/demo-live.mjs <dir> --speed 4`
 plays them faster.
 
+## Manage Docker Sandboxes (experimental)
+
+Open **Sandboxes** in the left navigation to create, start, stop and remove local
+[Docker Sandboxes](https://docs.docker.com/ai/sandboxes/). You need `sbx` and a Docker login (`sbx login`).
+Set `SBX_BIN` if the dashboard doesn't find `sbx`. **These actions change your real sandboxes.** The
+dashboard calls `sbx` for this only while the panel is open.
+
+- A new sandbox gets one project folder below your home directory, your global sbx secrets and, if you
+  registered it, the filtered IntelliJ access `idea-safe`.
+- Only stopped sandboxes can be removed. The project folder stays, everything else in the sandbox is lost.
+- Use Chrome, Edge, Firefox or Safari on the same computer and under the same user account. Other
+  programs are refused. Don't forward or proxy the dashboard port. Linux needs `lsof`.
+
+Secrets, domains, kits and IDE access are managed in the standalone
+[Agent Sandbox](https://github.com/mgoericke/javamark-agent-sandbox) tool. The sbx code in
+[`src/lib/agent-sandbox`](src/lib/agent-sandbox/NOTICE.md) is copied from there (Apache-2.0).
+
 ## Follow Claude Code in Docker Sandboxes (experimental)
 
 Run `node bin/cli.mjs --auto-sandboxes` from the checkout to include **all running

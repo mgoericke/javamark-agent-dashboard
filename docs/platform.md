@@ -9,7 +9,7 @@ The local reference on port 3742 uses synthetic data. Its source is archived sep
 ## Integration boundaries
 
 - The dashboard owns presentation, session discovery and the local HTTP endpoint.
-- Sandbox owns lifecycle, networking, kits and IDE access. Session discovery from PR #29 remains opt-in via the CLI. Merely opening the dashboard must not start Docker or copy sandbox data.
+- The dashboard manages the sandbox lifecycle with its own module, see below. The standalone Sandbox tool keeps networking, kits and IDE access and is never changed for the dashboard. Session discovery from PR #29 remains opt-in via the CLI. Merely opening the dashboard must not start Docker or copy sandbox data.
 - Router owns model catalogs, configuration precedence, backups and routing decisions. Configuration writes require a selected environment and explicit confirmation.
 - Keep both tools independently installable. Future adapters should report availability and compatible versions before exposing actions. No background service is required by the shell.
 - PR #28 changes provider handling and also touches the session page. Preserve its provider-specific behavior when reconciling changes. No Codex support is assumed here.
@@ -45,3 +45,14 @@ Launch with `--auto-sandboxes` for all trusted running Claude sandboxes, or repe
 The Sandboxes panel polls a small CLI status snapshot while open. It distinguishes discovery failure, a failed read, an offline snapshot and a successful scan with no sessions. The count is the number of mirrored files. It does not disclose transcript text or local file paths. Other providers inside sandboxes are outside this iteration.
 
 View sessions opens an environment with all projects selected, so an unrelated host project cannot hide a sandbox session. Changing the environment also clears the current project. Project selection, pagination and session links retain the selected environment.
+
+## Managing sandboxes
+
+The Sandboxes panel lists, creates, starts, stops and removes local sandboxes. The sbx logic in src/lib/agent-sandbox is copied from javamark-agent-sandbox (Apache-2.0, see NOTICE.md there). That repository stays standalone and is not a dependency.
+
+- src/lib/sandbox-manager.ts runs actions in the background, one at a time per sandbox, because creating one can download an image for minutes. The panel polls the state. Failures stay visible until dismissed. A dashboard restart forgets them.
+- The API is a Pages route, since only that gives access to the client socket. It requires the loopback Host, same-origin Fetch Metadata, a custom header and, for writes, the exact Origin.
+- src/lib/local-peer.ts then checks that the client socket belongs to a known browser process of the same OS user (lsof, PowerShell on Windows). This keeps out port forwarders, containers and command line tools. A process name is no proof of identity, so it does not stop malicious code already running under this account.
+- The start page refuses to be framed.
+
+Next steps: secrets, domains and the network log, then kits and sbxenv.yaml.
