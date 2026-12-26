@@ -7,6 +7,7 @@
  * Builds the dashboard on first run (if needed), starts it on 127.0.0.1 and opens
  * the browser. Live hook events are stored in ~/.javamark-agent-dashboard/.
  */
+import { sandboxMirror } from "./sandboxes.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
@@ -27,6 +28,8 @@ Usage: javamark-agent-dashboard [options]
   --port <n>     Port to listen on (default 3737, or $PORT)
   --no-open      Do not open the browser
   --rebuild      Rebuild the app before starting
+  --auto-sandboxes     Follow all running Claude sandboxes, including new ones
+  --sandbox <name>     Include a running Claude sandbox (repeatable)
   --projects <dir>     Transcript folder (default ~/.claude/projects)
   --codex-dir <dir>    Codex sessions folder (default $CODEX_HOME/sessions or ~/.codex/sessions)
   --no-codex           Don't read Codex sessions
@@ -151,9 +154,12 @@ async function waitForServer(timeoutMs = 60_000) {
   return false;
 }
 
+const sandboxes = args.flatMap((arg, i) => arg === "--sandbox" ? [args[i + 1] ?? ""] : []);
+const auto = args.includes("--auto-sandboxes");
+if (auto && sandboxes.length) throw new Error("Choose either --sandbox or --auto-sandboxes");
 const current = await running();
 if (current) {
-  if (current.build === sourceHash) {
+  if (!auto && !sandboxes.length && current.build === sourceHash) {
     console.log(`▸ Dashboard ${buildLabel} already running at ${url}`);
     openBrowser(openUrl);
     process.exit(0);
@@ -212,13 +218,24 @@ if (args.includes("--rebuild") || stale) {
 }
 
 console.log(`▸ Starting on ${url}`);
+if (auto || sandboxes.length) {
+  const mirror = sandboxMirror(sandboxes, undefined, auto);
+  process.on("exit", mirror.close);
+  env.AGENT_DASHBOARD_SBX_MANIFEST = mirror.manifest;
+  async function poll() {
+    await mirror.refresh();
+    setTimeout(poll, 3000).unref();
+  }
+  void poll();
+}
 const server = spawn(process.execPath, [nextBin, "start", "-H", host, "-p", String(port)], {
   cwd: appDir,
   env,
   stdio: ["ignore", "inherit", "inherit"],
 });
 server.on("exit", (code) => process.exit(code ?? 0));
-for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => server.kill(sig));
+// SIGHUP: the terminal window was closed. Exiting through the server runs the cleanup above.
+for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => server.kill(sig));
 
 if (await waitForServer()) {
   console.log(`\n  ✦ javamark agent dashboard: ${url}${project ? `\n  Project filter: ${project} (change it in the sidebar)` : ""}\n  Live events: install the Claude Code plugin (see README) or keep it transcript-only.\n  Ctrl+C to stop.\n`);

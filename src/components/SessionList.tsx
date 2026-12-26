@@ -9,14 +9,17 @@ export function SessionList({
   sessions,
   selectedId,
   project,
+  environment,
   showAgent = false,
 }: {
   sessions: SessionListItem[];
   selectedId?: string;
   project?: string;
+  environment?: string;
   /** Label each session with its agent (when more than one agent shows up). */
   showAgent?: boolean;
 }) {
+  const showOrigin = sessions.some((s) => s.sandbox);
   return (
     <nav className="flex flex-col gap-1 p-2" aria-label="Sessions">
       {sessions.map((s) => {
@@ -27,7 +30,7 @@ export function SessionList({
         return (
           <Link
             key={s.id}
-            href={sessionHref(s.id, project)}
+            href={sessionHref(s.id, project, environment)}
             aria-current={active ? "page" : undefined}
             className={`group rounded-lg border px-3 py-2.5 transition-colors ${
               active
@@ -35,6 +38,11 @@ export function SessionList({
                 : "border-transparent hover:border-zinc-800 hover:bg-zinc-900"
             }`}
           >
+            {showOrigin && (
+              <div className="mb-1 truncate text-xs text-zinc-400">
+                {s.sandbox ? <span className="text-sky-300">Sandbox · {s.sandbox}</span> : "Host"}
+              </div>
+            )}
             <div className="flex items-start gap-2">
               <div className="line-clamp-2 flex-1 text-sm font-medium text-zinc-100">{s.title}</div>
               {s.live && <LiveBadge />}

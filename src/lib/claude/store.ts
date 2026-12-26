@@ -31,7 +31,10 @@ export function projectsDir(): string {
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 export const isValidSessionId = (id: string) => SESSION_ID.test(id);
 
-type TranscriptFile = ClaudeTranscript | CodexTranscript;
+type TranscriptFile = (ClaudeTranscript | CodexTranscript) & {
+  /** Name of the Docker Sandbox the transcript was copied from; unset on the host. */
+  sandbox?: string;
+};
 
 interface ClaudeTranscript {
   source: "claude-code";
@@ -42,7 +45,25 @@ interface ClaudeTranscript {
   size: number;
 }
 
-export async function listTranscriptFiles(root = projectsDir()): Promise<ClaudeTranscript[]> {
+interface SandboxSource { name: string; source: string; online: boolean }
+
+export async function sandboxSources(): Promise<SandboxSource[]> {
+  const file = process.env.AGENT_DASHBOARD_SBX_MANIFEST;
+  if (!file) return [];
+  const text = await fs.readFile(/*turbopackIgnore: true*/ file, "utf8").catch(() => "[]");
+  return JSON.parse(text);
+}
+
+export async function listTranscriptFiles(root?: string): Promise<(ClaudeTranscript & { sandbox?: string })[]> {
+  if (root !== undefined) return scan(root);
+  const files: (ClaudeTranscript & { sandbox?: string })[] = await scan(projectsDir());
+  for (const { source: dir, name: sandbox } of await sandboxSources()) {
+    for (const t of await scan(dir)) files.push({ ...t, sandbox });
+  }
+  return files;
+}
+
+async function scan(root: string): Promise<ClaudeTranscript[]> {
   let projects: string[];
   try {
     projects = await fs.readdir(/*turbopackIgnore: true*/ root);
@@ -63,7 +84,8 @@ export async function listTranscriptFiles(root = projectsDir()): Promise<ClaudeT
       const sessionId = name.slice(0, -".jsonl".length);
       if (!isValidSessionId(sessionId)) continue;
       const file = path.join(dir, name);
-      const st = await fs.stat(/*turbopackIgnore: true*/ file);
+      const st = await fs.stat(/*turbopackIgnore: true*/ file).catch(() => undefined);
+      if (!st?.isFile()) continue;
       out.push({ source: "claude-code", sessionId, file, projectDir: project, mtimeMs: st.mtimeMs, size: st.size });
     }
   }
@@ -172,6 +194,10 @@ async function parseSession(t: TranscriptFile, subs: SubagentFile[], textLimit: 
     tails.main.parser.result(),
     [...tails.subs.values()].map((x) => x.parser.result()),
   );
+  if (t.sandbox) {
+    session.summary.sandbox = t.sandbox;
+    for (const event of session.events) event.sessionId = t.sessionId;
+  }
   const approxBytes = [tails.main, ...tails.subs.values()].reduce((n, x) => n + x.parser.approxBytes, 0);
   return { session, approxBytes, tails };
 }
@@ -242,7 +268,7 @@ async function summaryOf(t: TranscriptFile): Promise<SessionSummary> {
   return once(`lite:${t.file}:${key}`, async () => {
     const full = cache.get(t.file);
     let summary: SessionSummary | undefined = full?.key === key ? full.session.summary : undefined;
-    if (!summary && !mem) {
+    if (!summary && !mem && !t.sandbox) {
       const stored = summaryIndex.get(t.file, key);
       if (stored) summary = JSON.parse(stored) as SessionSummary;
     }
@@ -252,7 +278,7 @@ async function summaryOf(t: TranscriptFile): Promise<SessionSummary> {
       const { session, tails } = await parseSession(t, subs, SUMMARY_TEXT_CHARS, prev);
       summary = { ...session.summary };
       delete summary.truncatedEvents; // only meaningful with the full text limit
-      summaryIndex.put(t.file, key, JSON.stringify(summary));
+      if (!t.sandbox) summaryIndex.put(t.file, key, JSON.stringify(summary));
       // Keep the state only for files that changed after a first look (live ones).
       liteTails.delete(t.file);
       if (mem || prev) {
@@ -296,6 +322,9 @@ export async function transcriptFingerprints(): Promise<Map<string, string>> {
   const files = await allTranscripts();
   const out = new Map(files.map((t) => [t.sessionId, fingerprintOf(t, t.source === "codex" ? t.subs : [])]));
   for (const [id, fp] of await openCodeFingerprints()) out.set(id, fp);
+  if (process.env.AGENT_DASHBOARD_SBX_MANIFEST) {
+    out.set("@environments", JSON.stringify((await sandboxSources()).map(s => [s.name, s.online])));
+  }
   return out;
 }
 
@@ -316,7 +345,7 @@ export async function listSessions(): Promise<SessionListItem[]> {
       ...(await summaryOf(t)),
       ...activity([t.mtimeMs, Date.parse(live.get(t.sessionId) ?? "")]),
       projectDir: t.source === "claude-code" ? t.projectDir : undefined,
-      transcriptPath: t.file,
+      transcriptPath: t.sandbox ? undefined : t.file,
     }));
   for (const oc of await listOpenCodeSessions()) {
     items.push({ ...oc.summary, ...activity([oc.lastMs]), transcriptPath: oc.where });

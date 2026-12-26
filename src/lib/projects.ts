@@ -82,9 +82,10 @@ export function resolveProjectFilter(param: string | null | undefined, serverDef
 }
 
 /** Sidebar URL for a session (or none), keeping the project filter. */
-export function sessionHref(id: string | undefined, project: string | undefined) {
+export function sessionHref(id: string | undefined, project: string | undefined, environment?: string | null) {
   const q = new URLSearchParams();
   if (project) q.set("project", project);
+  if (environment) q.set("env", environment);
   if (id) q.set("s", id);
   const s = q.toString();
   return s ? `/?${s}` : "/";
