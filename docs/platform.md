@@ -9,7 +9,7 @@ The local reference on port 3742 uses synthetic data. Its source is archived sep
 ## Integration boundaries
 
 - The dashboard owns presentation, session discovery and the local HTTP endpoint.
-- The dashboard manages the sandbox lifecycle, secrets and allowed domains with its own module, see below. The standalone Sandbox tool keeps kits and IDE access and is never changed for the dashboard. Session discovery from PR #29 remains opt-in via the CLI. Merely opening the dashboard must not start Docker or copy sandbox data.
+- The dashboard manages the sandbox lifecycle, secrets, allowed domains, kits and environment files with its own module, see below. The standalone Sandbox tool keeps repository sources and the IDE access settings and is never changed for the dashboard. Session discovery from PR #29 remains opt-in via the CLI. Merely opening the dashboard must not start Docker or copy sandbox data.
 - Router owns model catalogs, configuration precedence, backups and routing decisions. Configuration writes require a selected environment and explicit confirmation.
 - Keep both tools independently installable. Future adapters should report availability and compatible versions before exposing actions. No background service is required by the shell.
 - PR #28 changes provider handling and also touches the session page. Preserve its provider-specific behavior when reconciling changes. No Codex support is assumed here.
@@ -59,4 +59,5 @@ The Sandboxes panel lists, creates, starts, stops and removes local sandboxes. T
 
 The area's styles are in src/components/sandboxes.css, all below `.sandbox-area`, so they can't change sessions or other panels.
 
-Next steps: kits and sbxenv.yaml.
+- src/lib/sandbox-kits.ts covers kits, the five sbx settings for them and sbxenv.yaml. A file is only saved if its content is still the one the editor started from. `sbx env plan` checks it; `sbx env run` is only offered as a command to copy, because the file can run commands on the host.
+- src/components/PluginWidget.tsx embeds JetBrains' install button as a cross-origin frame. Do not load JetBrains' mp-widget.js instead: it would run with access to transcripts and the sandbox API. The frame needs allow-same-origin, without it JetBrains' page stays blank. This keeps its own origin, not the dashboard's.

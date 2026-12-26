@@ -42,7 +42,7 @@ const questions = [
   [
     "Sandboxes",
     "Where can I manage sandboxes?",
-    "Open Sandboxes to create, start, stop and remove local Docker Sandboxes. This works in Chrome, Edge, Firefox and Safari on this computer under your own user account. Kits, environment files and IDE access are available in the standalone Agent Sandbox tool.",
+    "Open Sandboxes to create, start, stop and remove local Docker Sandboxes. This works in Chrome, Edge, Firefox and Safari on this computer under your own user account. GitHub and GitLab as a source and the IDE access settings are available in the standalone Agent Sandbox tool.",
   ],
   [
     "Sandboxes",
@@ -53,6 +53,11 @@ const questions = [
     "Sandboxes",
     "Why is a request blocked?",
     "sbx blocks every domain without an allow rule. Open Sandboxes, Network log to see blocked requests and allow a domain. Domains you allow there apply to all sandboxes.",
+  ],
+  [
+    "Sandboxes",
+    "How do I use kits or an sbxenv.yaml?",
+    "Open Sandboxes, Kits to check a kit and to set which sources sbx accepts. You choose kits when you create a sandbox. Under Environment file you edit the sbxenv.yaml of a project and see what sbx would set up. The file can run commands on this computer, so you start it yourself in a terminal.",
   ],
   [
     "Agent Router",

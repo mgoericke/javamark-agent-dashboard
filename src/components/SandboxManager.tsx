@@ -9,7 +9,8 @@ import type { SandboxOperation, SandboxOverview } from "@/lib/sandbox-manager";
 import { IntegrationStatus } from "./Integrations";
 import { SessionDiscovery, useSandboxSessions } from "./SandboxSessions";
 import { api, message } from "./sandbox-api";
-import { AskRow, PageHead, Pill } from "./sandbox-ui";
+import { AskRow, Command, PageHead, Pill } from "./sandbox-ui";
+import { PluginWidget } from "./PluginWidget";
 
 const agents = { "claude-code": "Claude Code", codex: "Codex", opencode: "OpenCode" };
 const working = { create: "Creating…", start: "Starting…", stop: "Stopping…", remove: "Removing…" };
@@ -18,24 +19,6 @@ const statuses = { running: "Running", stopped: "Stopped", starting: "Starting�
 const tones = { running: "ok", stopped: undefined, starting: "warn", stopping: "warn", error: "bad" } as const;
 const date = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" });
 const columns = 5;
-
-function CopyButton({ text, label }: { text: string; label: string }) {
-  const [state, setState] = useState("Copy");
-  return (
-    <button
-      aria-label={`${state === "Copy" ? "Copy command" : state}: ${label}`}
-      onClick={() =>
-        navigator.clipboard.writeText(text).then(
-          () => setState("Copied"),
-          () => setState("Select and copy"),
-        )
-      }
-      onBlur={() => setState("Copy")}
-    >
-      {state}
-    </button>
-  );
-}
 
 function Guide({ sandbox, onAddSecret }: { sandbox: Sandbox; onAddSecret: () => void }) {
   return (
@@ -48,10 +31,7 @@ function Guide({ sandbox, onAddSecret }: { sandbox: Sandbox; onAddSecret: () => 
                 <strong>{step.title}</strong>
                 <p>{step.text}</p>
               </div>
-              <div className="sb-inline">
-                <code>{step.command}</code>
-                <CopyButton text={step.command} label={step.title} />
-              </div>
+              <Command label={step.title} command={step.command} />
             </li>
           ))}
         </ol>
@@ -377,13 +357,14 @@ export function SandboxOverviewPage({
         </div>
       )}
       <SessionDiscovery snapshot={sessions} known={sandboxes.map((s) => s.name)} onSessions={onSessions} />
+      <PluginWidget />
       <details className="sb-panel sb-details">
         <summary>Host setup and more tools</summary>
         <div className="platform-panel">
           <IntegrationStatus panel="Sandboxes" />
         </div>
         <p>
-          Kits, environment files and IDE access are available in the standalone{" "}
+          GitHub and GitLab as a source and the IDE access settings are available in the standalone{" "}
           <a href="https://github.com/mgoericke/javamark-agent-sandbox" target="_blank" rel="noopener noreferrer">
             Agent Sandbox ↗
           </a>{" "}

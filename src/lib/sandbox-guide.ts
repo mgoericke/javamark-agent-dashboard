@@ -1,5 +1,5 @@
 /** Quotes a value for a POSIX shell. Paths can contain spaces. */
-const quote = (s: string) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`);
+export const quote = (s: string) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`);
 
 /** The commands to work with a sandbox. The dashboard only shows them, you run them in your own terminal. */
 export function sandboxGuide(name: string, projectPath: string) {

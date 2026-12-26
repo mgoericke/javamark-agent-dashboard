@@ -5,7 +5,7 @@ import { listFolders, sandboxServices } from "@/lib/sandbox-manager";
 import { fromDashboard } from "@/lib/sandbox-manager-request";
 
 // A Pages API route, because only it gives access to the client's socket.
-export const config = { api: { bodyParser: { sizeLimit: "16kb" } } };
+export const config = { api: { bodyParser: { sizeLimit: "256kb" } } };
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   res.setHeader("Cache-Control", "no-store");
@@ -21,7 +21,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     });
   }
 
-  const { manager, access } = sandboxServices();
+  const { manager, access, kits } = sandboxServices();
   const [resource = "", name = "", action = ""] = [req.query.path ?? []].flat();
   const body = req.body && typeof req.body === "object" ? req.body : {};
   const query = (key: string) => [req.query[key] ?? ""].flat()[0];
@@ -70,6 +70,26 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
       case "GET network-log":
         return res.json(await access.networkLog());
+
+      case "GET kit-settings":
+        return res.json(await kits.settings());
+      case "PUT kit-settings/:name":
+        await kits.setSetting(name, body.value);
+        return done();
+      case "DELETE kit-settings/:name":
+        await kits.resetSetting(name);
+        return done();
+      case "POST kit-check":
+        return res.json(await kits.inspect(body.kit));
+
+      case "GET env-file":
+        return res.json(await kits.envFile(query("dir")));
+      case "PUT env-file":
+        return res.json(await kits.saveEnvFile(body));
+      case "POST env-draft":
+        return res.json(await kits.draftEnvFile(body));
+      case "POST env-check":
+        return res.json(await kits.checkEnvFile(body.dir));
     }
     return res.status(404).json({ error: "Unknown path" });
   } catch (e) {

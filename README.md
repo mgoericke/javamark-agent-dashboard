@@ -464,10 +464,17 @@ dashboard calls `sbx` for this only while the panel is open.
 - **Domains:** allow or block a domain. This always applies to **all** sandboxes. sbx can only remove a whole
   rule, so the panel names the other domains that would go too and asks first.
 - **Network log:** see which hosts the sandboxes tried to reach, and allow a blocked one from there.
+- **Kits:** check what a kit does, choose kits for a new sandbox, and set which sources sbx accepts.
+  These are sbx settings and apply to every new sandbox.
+- **Environment file:** edit a project's `sbxenv.yaml` and see what sbx would set up. The file can run
+  commands on your computer, so the dashboard never applies it. You copy the command and confirm sbx's plan in your terminal.
+
+The Overview loads the install button for the IntelliJ plugin from plugins.jetbrains.com in a separate frame.
+It has no access to the dashboard. JetBrains sees that request, like any visit to its site.
 - Use Chrome, Edge, Firefox or Safari on the same computer and under the same user account. Other
   programs are refused. Don't forward or proxy the dashboard port. Linux needs `lsof`.
 
-Kits and IDE access are managed in the standalone
+GitHub and GitLab as a source and the IDE access settings stay in the standalone
 [Agent Sandbox](https://github.com/mgoericke/javamark-agent-sandbox) tool. The sbx code in
 [`src/lib/agent-sandbox`](src/lib/agent-sandbox/NOTICE.md) is copied from there (Apache-2.0).
 

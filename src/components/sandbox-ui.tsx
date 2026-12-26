@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { api, message } from "./sandbox-api";
 
 /** Loads data from the sandbox API and reloads it after each change. */
@@ -68,9 +68,8 @@ export function Pill({ tone, children }: { tone?: "ok" | "warn" | "bad"; childre
   );
 }
 
-/** A table row below the one it belongs to that asks before something happens. */
-export function AskRow({
-  columns,
+/** Asks before something happens. */
+export function Ask({
   label,
   confirm,
   danger,
@@ -79,7 +78,6 @@ export function AskRow({
   onClose,
   children,
 }: {
-  columns: number;
   label: string;
   confirm: string;
   danger?: boolean;
@@ -97,34 +95,71 @@ export function AskRow({
     };
   }, []);
   return (
-    <tr className="sb-more">
-      <td colSpan={columns}>
-        <div
-          className="sb-ask"
-          role="group"
-          aria-label={label}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") onClose();
+    <div
+      className="sb-ask"
+      role="group"
+      aria-label={label}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onClose();
+      }}
+    >
+      <p>{children}</p>
+      <div className="sb-inline">
+        <button
+          type="button"
+          className={danger ? "danger" : "primary"}
+          disabled={busy}
+          onClick={async () => {
+            await onConfirm();
+            onClose();
           }}
         >
-          <p>{children}</p>
-          <div className="sb-inline">
-            <button
-              className={danger ? "danger" : "primary"}
-              disabled={busy}
-              onClick={async () => {
-                await onConfirm();
-                onClose();
-              }}
-            >
-              {confirm}
-            </button>
-            <button ref={cancel} onClick={onClose}>
-              Cancel
-            </button>
-          </div>
-        </div>
+          {confirm}
+        </button>
+        <button type="button" ref={cancel} onClick={onClose}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** The same as a table row below the one it belongs to. */
+export function AskRow({ columns, ...ask }: { columns: number } & ComponentProps<typeof Ask>) {
+  return (
+    <tr className="sb-more">
+      <td colSpan={columns}>
+        <Ask {...ask} />
       </td>
     </tr>
+  );
+}
+
+function CopyButton({ text, label }: { text: string; label: string }) {
+  const [state, setState] = useState("Copy");
+  return (
+    <button
+      type="button"
+      aria-label={`${state === "Copy" ? "Copy command" : state}: ${label}`}
+      onClick={() =>
+        navigator.clipboard.writeText(text).then(
+          () => setState("Copied"),
+          () => setState("Select and copy"),
+        )
+      }
+      onBlur={() => setState("Copy")}
+    >
+      {state}
+    </button>
+  );
+}
+
+/** A command to run in the user's own terminal. */
+export function Command({ label, command }: { label: string; command: string }) {
+  return (
+    <div className="sb-inline sb-command">
+      <code>{command}</code>
+      <CopyButton text={command} label={label} />
+    </div>
   );
 }

@@ -2,9 +2,10 @@ import { readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { resolve, sep } from "node:path";
 import { checkProjectPath, createSbxBackend } from "./agent-sandbox/backend/sbx.ts";
-import { UserError, type AgentType, type Sandbox, type SandboxBackend } from "./agent-sandbox/backend/types.ts";
-import { SBX_AGENTS, checkName } from "./agent-sandbox/kits.ts";
+import { UserError, type Sandbox, type SandboxBackend } from "./agent-sandbox/backend/types.ts";
+import { checkName } from "./agent-sandbox/kits.ts";
 import { createSandboxAccess, type SandboxAccess } from "./sandbox-access.ts";
+import { checkAgent, createSandboxKits, readKits, type SandboxKits } from "./sandbox-kits.ts";
 
 /** Something sbx is doing (or failed to do) to one sandbox. */
 export interface SandboxOperation {
@@ -82,8 +83,8 @@ export function createSandboxManager(backend: ManagedBackend) {
 
     async create(input: Record<string, unknown>) {
       const name = checkName(text(input.name));
-      const agent = text(input.agent) as AgentType;
-      if (!Object.hasOwn(SBX_AGENTS, agent)) throw new UserError("Unknown agent");
+      const agent = checkAgent(input.agent);
+      const kits = readKits(input);
       const projectPath = await checkProjectPath(text(input.projectPath));
       await begin(
         name,
@@ -91,7 +92,7 @@ export function createSandboxManager(backend: ManagedBackend) {
         (sandbox) => {
           if (sandbox) throw new UserError(`A sandbox named "${name}" already exists`, 409);
         },
-        () => backend.createSandbox({ name, agent, projectPath, secrets: [], kits: [], startNow: input.startNow === true }),
+        () => backend.createSandbox({ name, agent, projectPath, secrets: [], ...kits, startNow: input.startNow === true }),
       );
     },
 
@@ -120,11 +121,11 @@ export function createSandboxManager(backend: ManagedBackend) {
 export type SandboxManager = ReturnType<typeof createSandboxManager>;
 
 // One instance per process: route modules can be loaded more than once.
-const shared = globalThis as typeof globalThis & { __sandboxes?: { manager: SandboxManager; access: SandboxAccess } };
+const shared = globalThis as typeof globalThis & { __sandboxes?: { manager: SandboxManager; access: SandboxAccess; kits: SandboxKits } };
 export function sandboxServices() {
   if (!shared.__sandboxes) {
     const backend = createSbxBackend();
-    shared.__sandboxes = { manager: createSandboxManager(backend), access: createSandboxAccess(backend) };
+    shared.__sandboxes = { manager: createSandboxManager(backend), access: createSandboxAccess(backend), kits: createSandboxKits(backend) };
   }
   return shared.__sandboxes;
 }
