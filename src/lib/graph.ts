@@ -76,8 +76,7 @@ const rowOf = (n: FlowNode) => Math.max(ROW, nodeHeight(n) + 14);
 /** Shell calls that run tests are grouped into their own node. */
 export const TESTS_LABEL = "Tests";
 
-/** Claude Code: Task/Agent; OpenCode: task (1.x) / subagent (2.x). */
-const SUBAGENT_TOOLS = new Set(["Task", "Agent", "task", "subagent"]);
+export const SUBAGENT_TOOLS = new Set(["Task", "Agent", "task", "subagent", "spawn_agent"]);
 
 /** Tools that read one file, and the input keys that name it (Claude Code and OpenCode). */
 const READ_TOOLS: Record<string, string[]> = {
@@ -320,7 +319,8 @@ function buildFlow(events: SessionEvent[], cwd?: string) {
         member(sub.id, e);
         const call = callById.get(e.toolUseId);
         if (call) member(sub.id, call);
-        unassignedSubagents.push(sub);
+        if (e.childId) subagentByAgentId.set(e.childId, sub);
+        else unassignedSubagents.push(sub);
         addEdge(a.id, sub.id, t);
         continue;
       }

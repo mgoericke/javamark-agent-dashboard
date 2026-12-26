@@ -34,16 +34,17 @@ export function subscribe(
   bus.emitter.on("msg", fn);
   if (poll && !bus.watcher) {
     let running = false;
+    let first = true;
     const tick = async () => {
       if (running) return;
       running = true;
       try {
         const next = await poll();
-        const first = bus.snapshot.size === 0;
         for (const [id, fp] of next) {
           if (!first && bus.snapshot.get(id) !== fp) publish({ type: "session-updated", sessionId: id });
         }
         bus.snapshot = next;
+        first = false;
       } finally {
         running = false;
       }

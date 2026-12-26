@@ -321,7 +321,7 @@ export function PulseScreen({ project, pinned }: { project?: string; pinned?: st
         <div className="absolute inset-0 grid place-items-center p-8 text-center">
           <div className="max-w-md space-y-2">
             <p className="text-lg font-semibold text-zinc-100">No sessions yet</p>
-            <p className="text-sm text-zinc-400">Start Claude Code or OpenCode. Sessions show up here as soon as the agent writes them.</p>
+            <p className="text-sm text-zinc-400">Start Claude Code, Codex or OpenCode. Sessions show up here as soon as the agent writes them.</p>
           </div>
         </div>
       )}

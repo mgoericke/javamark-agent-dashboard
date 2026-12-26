@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: "Article: what the dashboard is and why it exists"
+    url: https://javamark.substack.com/p/ever-wondered-what-your-ai-agents
+    about: Background, screenshots and the story behind the project.
+  - name: Questions and ideas
+    url: https://github.com/mgoericke/javamark-agent-dashboard/discussions
+    about: Ask a question or share how you use the dashboard.

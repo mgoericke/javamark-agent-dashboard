@@ -1,16 +1,27 @@
 # javamark agent dashboard
 
+[![Release](https://img.shields.io/github/v/release/mgoericke/javamark-agent-dashboard?label=release)](https://github.com/mgoericke/javamark-agent-dashboard/releases)
+[![License: MIT](https://img.shields.io/github/license/mgoericke/javamark-agent-dashboard)](LICENSE)
+[![Node.js >= 22.13](https://img.shields.io/badge/node-%3E%3D22.13-brightgreen)](https://nodejs.org)
+[![Works with Claude Code, Codex and OpenCode](https://img.shields.io/badge/works%20with-Claude%20Code%20%C2%B7%20Codex%20%C2%B7%20OpenCode-7c3aed)](#quickstart)
+
 **Ever wondered what your coding agent is actually doing?** This is a local dashboard
-for [Claude Code](https://code.claude.com) and [OpenCode](https://opencode.ai) sessions: pick a session, see its tokens,
+for [Claude Code](https://code.claude.com), [Codex](https://developers.openai.com/codex/) and [OpenCode](https://opencode.ai) sessions: pick a session, see its tokens,
 tool calls, failures and changed files, and replay the whole run as an animated flow
 graph (Prompt → Agent → Tools / Subagents → Files). Live sessions update while the
 agent works.
 
 ![Dashboard: Agent Flow with tests node, dashed read edges and Agent Health badges](docs/screenshots/01-hero.png)
 
-Everything stays on your machine: the dashboard reads the transcripts Claude Code
-already writes to `~/.claude/projects` and OpenCode's session database in
-`~/.local/share/opencode`, and listens on `127.0.0.1` only.
+<details>
+<summary><b>Agent Replay in action</b> (animated)</summary>
+
+![Agent Replay: the flow graph builds up step by step as the session is replayed](docs/screenshots/05-replay.gif)
+
+</details>
+
+The dashboard listens on `127.0.0.1` only. It reads local Claude Code and Codex
+transcripts and OpenCode's session database. Session data stays on your machine.
 
 ## Quickstart
 
@@ -22,17 +33,26 @@ You need Node.js 22.13 or newer.
 npx github:mgoericke/javamark-agent-dashboard
 ```
 
+From a local checkout, run `npm ci` and `npm start` instead.
+
 It opens <http://127.0.0.1:3737>. Your existing Claude Code sessions show up
 right away: the dashboard reads **every session of every project** in
 `~/.claude/projects` (subagent transcripts included). Point it somewhere else with
 `--projects <dir>` or `CLAUDE_PROJECTS_DIR`.
+
+**Codex** sessions appear automatically from `~/.codex/sessions` (or
+`$CODEX_HOME/sessions`). The dashboard reads `rollout-*.jsonl` files in the sessions
+folder and its dated subfolders every 1.5 s. No plugin or API key is needed.
+Use `--codex-dir <dir>` or `CODEX_SESSIONS_DIR` to point directly at a sessions
+folder, or `--no-codex` to disable discovery. Only locally saved rollouts are
+available. Ephemeral runs and cloud sessions without a local rollout won't appear.
 
 OpenCode sessions show up next to them, read-only from OpenCode's SQLite database
 (`~/.local/share/opencode/opencode*.db`, OpenCode 1.x and 2.x). Subagent sessions
 appear as branches of the session that started them. Nothing to install: changes
 are picked up every 1.5 s while OpenCode works. Point it somewhere else with
 `--opencode-dir <dir>` or `OPENCODE_DATA_DIR`, or turn it off with `--no-opencode`.
-When both agents show up, each session in the sidebar is labeled with its agent.
+When multiple agents show up, each session in the sidebar is labeled with its agent.
 
 **2. Optional: Agent Live via the Claude Code plugin.** Without the plugin the
 dashboard still picks up transcript changes (every 1.5 s). With it, tool calls appear
@@ -156,8 +176,10 @@ the version with `npm version <x.y.z> --no-git-tag-version` (it also updates
   Replies are shown as formatted Markdown; prompts without their technical envelope
   (**Original message** has the raw text).
 - **Active time:** pauses of two minutes or more don't count, so a session left open
-  overnight shows the time the agent worked. The total is next to it.
-- **Agent Health:** spots where a session got stuck, for Claude Code and OpenCode:
+  overnight shows the time the agent worked. The total is next to it. Forked Codex
+  sessions measure both times from their own start, while retaining copied history
+  in replay.
+- **Agent Health:** spots where a session got stuck, for Claude Code, Codex and OpenCode:
   - *Possible loops:* the same tool with the same input (key order ignored) three
     times, or twice in a row, with no file change in between. A file change resets
     the count, so "edit, run tests, edit, run tests" is not a loop. Subagents are
@@ -166,7 +188,7 @@ the version with `npm version <x.y.z> --no-git-tag-version` (it also updates
     event is your prompt) or "no activity from the agent", plus tool calls that ran
     that long (time spent in a tool is not counted as idle).
   - *How it ended:* Completed (the agent replied last), Interrupted (Esc in Claude
-    Code, aborted in OpenCode), Ended with an error (API error or a failed last
+    Code, aborted in Codex or OpenCode), Ended with an error (API error or a failed last
     tool call), Cut off (the log stops mid-work), Unanswered, or Running for live
     sessions. Shown next to the session title, in the Agent Ledger and at the end of
     the timeline.
@@ -194,7 +216,7 @@ the version with `npm version <x.y.z> --no-git-tag-version` (it also updates
   ![Agent Health with test runs: red and green runs, a test edited after a failure and "tests pass" claims that the runs don't back up](docs/screenshots/08-agent-health.png)
 - **Agent Live:** the Claude Code plugin streams hook events, so running sessions
   update while the agent works (transcript polling works without it, just slower).
-  OpenCode sessions update from its database every 1.5 s.
+  The dashboard checks Codex rollouts and the OpenCode database every 1.5 s.
 - **Agent Pulse** *(experimental)*: a calm, full-screen view of what your agents are
   doing right now, made for a second screen. It pays off when several agents run in
   parallel: one glance shows which one is busy, waiting, red or going in circles. For a
@@ -265,6 +287,8 @@ npx github:mgoericke/javamark-agent-dashboard --port 4000 --no-open
 | `AGENT_DASHBOARD_SHELL_DIFFS=0` | on | Plugin: don't capture git diffs around Bash calls |
 | `AGENT_DASHBOARD_SHELL_DIFF_KB` | `32` | Plugin: longest diff sent per file changed by a Bash call |
 | `--projects`, `CLAUDE_PROJECTS_DIR` | `~/.claude/projects` | Transcript folder (same as above, as a flag) |
+| `--codex-dir`, `CODEX_SESSIONS_DIR` | `$CODEX_HOME/sessions` or `~/.codex/sessions` | Where Codex rollout files are read from |
+| `--no-codex`, `AGENT_DASHBOARD_CODEX=0` | | Don't read Codex sessions |
 | `--opencode-dir`, `OPENCODE_DATA_DIR` | `~/.local/share/opencode` (or `$XDG_DATA_HOME/opencode`) | Where OpenCode's `opencode*.db` is read from |
 | `--no-opencode`, `AGENT_DASHBOARD_OPENCODE=0` | | Don't read OpenCode sessions |
 | `--no-mask-secrets`, `AGENT_DASHBOARD_MASK_SECRETS=0` | masking on | Show secrets unmasked (see [Privacy](#privacy)) |
@@ -327,7 +351,7 @@ that still exist there.
 ## Privacy
 
 - **Transcripts are plain text and can contain secrets.** If a session read a `.env` file
-  or a command printed a token, that value is in the Claude Code JSONL transcript or the
+  or a command printed a token, that value is in the Claude Code or Codex transcript or the
   OpenCode database (and in the hook events). The dashboard therefore **masks obvious
   secrets** in everything it shows and serves (Agent Timeline, Agent Inspector, diffs, full
   text and downloads, Agent Pulse, live events): well-known token formats (Anthropic,
@@ -353,7 +377,7 @@ that still exist there.
 
 ## How it works
 
-![How it works: Claude Code transcripts and hooks plus the OpenCode database flow through the dashboard server into the browser views](docs/how-it-works.svg)
+![How it works: Claude Code transcripts and hooks, Codex rollouts and the OpenCode database flow through the dashboard server into the browser views](docs/how-it-works.svg)
 
 <sub>Source: [`docs/how-it-works.mmd`](docs/how-it-works.mmd) (Mermaid). Regenerate with `npx -y @mermaid-js/mermaid-cli -i docs/how-it-works.mmd -o docs/how-it-works.svg -b white`.</sub>
 
@@ -361,6 +385,12 @@ that still exist there.
   into a small event schema ([`src/lib/schema.ts`](src/lib/schema.ts)): prompts,
   replies, thinking, tool calls, file changes with diffs, subagents, token usage.
   Format quirks are documented at the top of the file.
+- [`src/lib/codex/parser.ts`](src/lib/codex/parser.ts) reads Codex messages, available
+  reasoning summaries, tool calls and results. It counts changes in cumulative
+  usage, splitting out cached input and keeping reasoning within output.
+  It reads commands and patches inside `exec` calls, including test results and
+  file diffs. It groups child rollouts under their recorded parent thread.
+  Dashboard IDs use a `codex-` prefix.
 - [`src/lib/opencode/parser.ts`](src/lib/opencode/parser.ts) does the same for
   OpenCode's database rows (both the 1.x `message`/`part` tables and the 2.x
   `session_message`/`session_part` tables); the database is opened read-only.
@@ -399,10 +429,12 @@ npm run lint
 npm run typecheck
 ```
 
-`npm run demo` writes made-up Claude Code and OpenCode sessions to `.demo/` and starts
-the dashboard on them, without touching your own sessions. Two of them show Agent
+`npm run demo` writes made-up Claude Code, Codex and OpenCode sessions to `.demo/` and starts
+the dashboard on them, without touching your own sessions. Examples of Agent
 Health at work:
 
+- **Fix the crash when the catalog is empty** (`inventory`): Codex runs pytest,
+  patches the failing function and reruns the tests successfully.
 - **Fix the failing CI build** (`data-pipeline`): a possible loop (the same failing
   build three times), an 11-minute idle gap, a long-running e2e run and an
   interrupted end.
@@ -422,8 +454,8 @@ plays them faster.
 Run `node bin/cli.mjs --auto-sandboxes` from the checkout to include **all running
 Claude sandboxes**, including ones started later. For a fixed allowlist instead,
 run `node bin/cli.mjs --sandbox shop-dev --sandbox another-box`.
-Use the names of running Claude sandboxes from `sbx ls`. Host Claude Code and
-OpenCode sessions remain available. The sidebar labels each sandbox by name.
+Use the names of running Claude sandboxes from `sbx ls`. Host Claude Code,
+Codex and OpenCode sessions remain available. The sidebar labels each sandbox by name.
 Use **Environment** to choose all sessions, Host or one sandbox, then narrow by
 project. Share a filtered view with `?env=host` or `?env=sbx:shop-dev`.
 Without either flag, the dashboard never calls sbx.
@@ -437,8 +469,8 @@ Sandbox summaries are excluded from the persistent index. If a sandbox goes
 offline, the last snapshot remains visible and the CLI warns you.
 
 Per sandbox the first version scans the 100 newest main transcripts, up to 32 MiB
-per file and 128 MiB total. Separate subagent files, live hooks and OpenCode
-databases inside sandboxes are not imported.
+per file and 128 MiB total. Separate subagent files, live hooks, Codex
+sessions and OpenCode databases inside sandboxes are not imported.
 
 ## License
 
