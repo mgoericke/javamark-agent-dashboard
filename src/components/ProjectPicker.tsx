@@ -42,7 +42,7 @@ export function ProjectPicker({
     if (fromUrl || serverDefault) return;
     const stored = localStorage.getItem(STORE_KEY);
     if (!stored || stored === ALL_PROJECTS || !projects.some((p) => p.key === stored)) return;
-    router.replace(sessionHref(params.get("s") ?? undefined, stored, params.get("env")), { scroll: false });
+    router.replace(sessionHref(params?.get("s") ?? undefined, stored, params?.get("env")), { scroll: false });
   }, [fromUrl, serverDefault, projects, params, router]);
 
   const options: Option[] = useMemo(() => {
@@ -60,7 +60,7 @@ export function ProjectPicker({
     localStorage.setItem(STORE_KEY, key ?? ALL_PROJECTS);
     setOpen(false);
     setQuery("");
-    router.push(sessionHref(undefined, key ?? (serverDefault ? ALL_PROJECTS : undefined), params.get("env")), { scroll: false });
+    router.push(sessionHref(undefined, key ?? (serverDefault ? ALL_PROJECTS : undefined), params?.get("env")), { scroll: false });
   };
 
   const openList = () => {

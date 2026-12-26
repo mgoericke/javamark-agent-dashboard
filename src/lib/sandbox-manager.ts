@@ -1,0 +1,149 @@
+import { readdir } from "node:fs/promises";
+import { homedir } from "node:os";
+import { resolve, sep } from "node:path";
+import { checkProjectPath, createSbxBackend } from "./agent-sandbox/backend/sbx.ts";
+import { UserError, type AgentType, type Sandbox, type SandboxBackend } from "./agent-sandbox/backend/types.ts";
+import { SBX_AGENTS, checkName } from "./agent-sandbox/kits.ts";
+
+/** Something sbx is doing (or failed to do) to one sandbox. */
+export interface SandboxOperation {
+  name: string;
+  kind: "create" | "start" | "stop" | "remove";
+  /** Set when it failed. Stays until dismissed or until the next action on this sandbox. */
+  error?: string;
+}
+
+export interface SandboxOverview {
+  available: boolean;
+  /** Why sbx can't be used. */
+  note?: string;
+  sandboxes: Sandbox[];
+  operations: SandboxOperation[];
+}
+
+export type ManagedBackend = Pick<
+  SandboxBackend,
+  "listSandboxes" | "createSandbox" | "startSandbox" | "stopSandbox" | "removeSandbox"
+>;
+
+const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+
+/**
+ * Creating a sandbox may download an image for minutes, longer than some browsers
+ * wait for a response. So actions run in the background and the page polls overview().
+ */
+export function createSandboxManager(backend: ManagedBackend) {
+  const operations = new Map<string, SandboxOperation>();
+
+  /** Reserves the sandbox, checks the action, then runs it in the background. */
+  async function begin(
+    name: string,
+    kind: SandboxOperation["kind"],
+    check: (sandbox: Sandbox | undefined) => void,
+    work: () => Promise<unknown>,
+  ) {
+    const previous = operations.get(name);
+    if (previous && !previous.error) throw new UserError(`sbx is still working on "${name}"`, 409);
+    const op: SandboxOperation = { name, kind };
+    operations.set(name, op);
+    try {
+      check((await backend.listSandboxes()).find((s) => s.id === name));
+    } catch (e) {
+      if (previous) operations.set(name, previous);
+      else operations.delete(name);
+      throw e;
+    }
+    void work().then(
+      () => operations.delete(name),
+      (e: unknown) => {
+        op.error = e instanceof Error ? e.message : "sbx call failed";
+      },
+    );
+  }
+
+  function existing(name: string) {
+    return (sandbox: Sandbox | undefined) => {
+      if (!sandbox) throw new UserError(`Sandbox ${name} not found`, 404);
+    };
+  }
+
+  return {
+    async overview(): Promise<SandboxOverview> {
+      const ops = () => [...operations.values()];
+      try {
+        const sandboxes = await backend.listSandboxes();
+        return { available: true, sandboxes, operations: ops() };
+      } catch (e) {
+        if (!(e instanceof UserError)) throw e;
+        return { available: false, note: e.message, sandboxes: [], operations: ops() };
+      }
+    },
+
+    async create(input: Record<string, unknown>) {
+      const name = checkName(text(input.name));
+      const agent = text(input.agent) as AgentType;
+      if (!Object.hasOwn(SBX_AGENTS, agent)) throw new UserError("Unknown agent");
+      const projectPath = await checkProjectPath(text(input.projectPath));
+      await begin(
+        name,
+        "create",
+        (sandbox) => {
+          if (sandbox) throw new UserError(`A sandbox named "${name}" already exists`, 409);
+        },
+        () => backend.createSandbox({ name, agent, projectPath, secrets: [], kits: [], startNow: input.startNow === true }),
+      );
+    },
+
+    start: (name: string) => begin(name, "start", existing(name), () => backend.startSandbox(name)),
+    stop: (name: string) => begin(name, "stop", existing(name), () => backend.stopSandbox(name)),
+    /** sbx removes with --force, so a running sandbox has to be stopped first. */
+    remove: (name: string) =>
+      begin(
+        name,
+        "remove",
+        (sandbox) => {
+          existing(name)(sandbox);
+          if (sandbox!.status !== "stopped" && sandbox!.status !== "error") {
+            throw new UserError(`Stop "${name}" before you remove it`, 409);
+          }
+        },
+        () => backend.removeSandbox(name),
+      ),
+
+    dismiss(name: string) {
+      if (operations.get(name)?.error) operations.delete(name);
+    },
+  };
+}
+
+export type SandboxManager = ReturnType<typeof createSandboxManager>;
+
+// One instance per process: route modules can be loaded more than once.
+const shared = globalThis as typeof globalThis & { __sandboxManager?: SandboxManager };
+export const sandboxManager = () => (shared.__sandboxManager ??= createSandboxManager(createSbxBackend()));
+
+export interface FolderList {
+  path: string;
+  parent: string | null;
+  folders: string[];
+}
+
+/** Folders inside the home directory, for the project picker. Follows listFolders in the Agent Sandbox web UI. */
+export async function listFolders(path: string, home = homedir()): Promise<FolderList> {
+  const target = resolve(/*turbopackIgnore: true*/ path ? path.replace(/^~(?=$|[\\/])/, () => home) : home);
+  if (target !== home && !target.startsWith(home + sep)) {
+    throw new UserError("Only folders inside your home directory", 403);
+  }
+  const entries = await readdir(/*turbopackIgnore: true*/ target, { withFileTypes: true }).catch(() => {
+    throw new UserError("Folder not readable", 404);
+  });
+  const display = (p: string) => "~" + p.slice(home.length).split(sep).join("/");
+  return {
+    path: display(target),
+    parent: target === home ? null : display(resolve(/*turbopackIgnore: true*/ target, "..")),
+    folders: entries
+      .filter((e) => e.isDirectory() && !e.name.startsWith("."))
+      .map((e) => e.name)
+      .sort((a, b) => a.localeCompare(b)),
+  };
+}

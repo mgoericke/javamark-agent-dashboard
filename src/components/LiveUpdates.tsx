@@ -11,8 +11,8 @@ export function LiveUpdates({ throttleMs = 1500 }: { throttleMs?: number }) {
   const router = useRouter();
   // Only changes of the shown project (and the open session) refresh the page.
   const params = useSearchParams();
-  const project = params.get("project") ?? "";
-  const selected = params.get("s") ?? "";
+  const project = params?.get("project") ?? "";
+  const selected = params?.get("s") ?? "";
   const [state, setState] = useState<"connecting" | "open" | "error">("connecting");
   const [lastUpdate, setLastUpdate] = useState<number>();
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);

@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { SandboxManager } from "./SandboxManager";
 import { SandboxSessions } from "./SandboxSessions";
 import { IntegrationStatus } from "./Integrations";
 import { useRouter } from "next/navigation";
@@ -42,7 +43,7 @@ const questions = [
   [
     "Sandboxes",
     "Where can I manage sandboxes?",
-    "Use the standalone Agent Sandbox tool for creation, networking and IDE access. The Sandboxes panel links to its documentation and IntelliJ plugin.",
+    "Open Sandboxes to create, start, stop and remove local Docker Sandboxes. This works in Chrome, Edge, Firefox and Safari on this computer under your own user account. Secrets, networking, kits and IDE access are available in the standalone Agent Sandbox tool.",
   ],
   [
     "Agent Router",
@@ -286,15 +287,18 @@ export function PlatformShell({
                 </>
               )}
               {panel === "Sandboxes" && (
-                <SandboxSessions onSessions={() => setPanel("Sessions")} />
+                <>
+                  <SandboxManager />
+                  <SandboxSessions onSessions={() => setPanel("Sessions")} />
+                </>
               )}
               {panel !== "Help & FAQ" && <IntegrationStatus panel={panel} />}
               {panel === "Sandboxes" && (
                 <>
-                  <h2>Manage sandboxes</h2>
+                  <h2>More sandbox tools</h2>
                   <p>
-                    Creation, networking and IDE access are available in the
-                    standalone tool.
+                    Secrets, networking, kits and IDE access are available in
+                    the standalone tool.
                   </p>
                   <External href={repository + "sandbox"}>
                     Agent Sandbox ↗
