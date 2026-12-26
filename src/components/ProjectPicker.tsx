@@ -168,13 +168,12 @@ export function EnvironmentPicker({ options, current }: {
   current?: string;
 }) {
   const router = useRouter();
-  const params = useSearchParams();
   return (
     <label className="mx-2 mt-2 flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/60 px-3 py-2 text-xs text-zinc-400">
       Environment
       <select aria-label="Environment" value={current ?? ""}
         className="min-w-0 flex-1 truncate bg-zinc-900 text-sm font-medium text-zinc-100 focus-visible:outline-violet-400"
-        onChange={e => router.push(sessionHref(undefined, params.get("project") ?? undefined, e.target.value), { scroll: false })}>
+        onChange={e => router.push(sessionHref(undefined, ALL_PROJECTS, e.target.value), { scroll: false })}>
         {options.map(o => <option key={o.value} value={o.value}>{o.label} · {o.count}</option>)}
       </select>
     </label>

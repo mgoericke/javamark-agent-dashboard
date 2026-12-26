@@ -21,9 +21,24 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased font-sans`}
     >
-      <body className="h-full overflow-hidden">{children}</body>
+      <body className="h-full overflow-hidden">
+        {/* Apply stored appearance before the dashboard paints. Pulse uses its own palette. */}
+        <script dangerouslySetInnerHTML={{ __html: `
+          try {
+            if (location.pathname === "/") {
+              const prefs = JSON.parse(localStorage.getItem("javamark.dashboard.preferences"));
+              const data = document.documentElement.dataset;
+              if (prefs?.light === true) data.theme = "light";
+              if (prefs?.expanded === true) data.initialWide = "true";
+              if (prefs?.list === false) data.initialHidden = "true";
+            }
+          } catch {}
+        ` }} />
+        {children}
+      </body>
     </html>
   );
 }
