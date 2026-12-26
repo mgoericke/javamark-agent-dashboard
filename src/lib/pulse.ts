@@ -6,7 +6,7 @@
  * Agent Health verdicts. That keeps the payload small however long the session runs.
  */
 import { analyzeSession, INTERRUPT_TEXT } from "./insights";
-import { readPath } from "./graph";
+import { readPath, SUBAGENT_TOOLS } from "./graph";
 import { projectName, shortPath, toolInputSummary, totalTokens } from "./format";
 import type { AgentSource, ParsedSession, SessionActivity, SessionEvent } from "./schema";
 import type { SessionEndStatus } from "./insights";
@@ -137,7 +137,7 @@ export function pulseOf(session: ParsedSession & SessionActivity, now = Date.now
         // Edits are shown as file beats (the file_change event of the same call).
         if (changedByTool.has(e.toolUseId)) return undefined;
         // Subagent calls are shown by their subagent event.
-        if (/^(Task|Agent|task|subagent)$/.test(e.name)) return undefined;
+        if (SUBAGENT_TOOLS.has(e.name)) return undefined;
         const status = e.output === undefined ? "running" : e.isError ? "error" : "ok";
         const read = readPath(e, s.cwd);
         if (read) return { ...base, kind: "read", label: baseName(read), detail: e.name, file: read, status };

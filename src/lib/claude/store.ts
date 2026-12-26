@@ -7,6 +7,8 @@ import { mergeLiveEvents } from "../merge";
 import { preferGitShellChanges } from "../live/hooks";
 import type { ParsedSession, SessionActivity, SessionSummary } from "../schema";
 import { maskSession, maskSummary } from "../secrets";
+import { CodexParser } from "../codex/parser";
+import { isCodexSessionId, listCodexTranscripts, type CodexTranscript } from "../codex/store";
 import { readLines } from "./lines";
 import { getOpenCodeSession, isOpenCodeSessionId, listOpenCodeSessions, openCodeFingerprints } from "../opencode/store";
 import {
@@ -29,7 +31,10 @@ export function projectsDir(): string {
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 export const isValidSessionId = (id: string) => SESSION_ID.test(id);
 
-interface TranscriptFile {
+type TranscriptFile = ClaudeTranscript | CodexTranscript;
+
+interface ClaudeTranscript {
+  source: "claude-code";
   sessionId: string;
   file: string;
   projectDir: string;
@@ -37,14 +42,14 @@ interface TranscriptFile {
   size: number;
 }
 
-export async function listTranscriptFiles(root = projectsDir()): Promise<TranscriptFile[]> {
+export async function listTranscriptFiles(root = projectsDir()): Promise<ClaudeTranscript[]> {
   let projects: string[];
   try {
     projects = await fs.readdir(/*turbopackIgnore: true*/ root);
   } catch {
     return [];
   }
-  const out: TranscriptFile[] = [];
+  const out: ClaudeTranscript[] = [];
   for (const project of projects) {
     const dir = path.join(root, project);
     let entries: string[];
@@ -59,7 +64,7 @@ export async function listTranscriptFiles(root = projectsDir()): Promise<Transcr
       if (!isValidSessionId(sessionId)) continue;
       const file = path.join(dir, name);
       const st = await fs.stat(/*turbopackIgnore: true*/ file);
-      out.push({ sessionId, file, projectDir: project, mtimeMs: st.mtimeMs, size: st.size });
+      out.push({ source: "claude-code", sessionId, file, projectDir: project, mtimeMs: st.mtimeMs, size: st.size });
     }
   }
   return out;
@@ -72,6 +77,7 @@ interface SubagentFile {
 }
 
 async function subagentFiles(t: TranscriptFile): Promise<SubagentFile[]> {
+  if (t.source === "codex") return t.subs;
   const dir = path.join(path.dirname(t.file), t.sessionId, "subagents");
   let names: string[];
   try {
@@ -94,10 +100,10 @@ async function subagentFiles(t: TranscriptFile): Promise<SubagentFile[]> {
 
 /**
  * Parse state of one transcript file that can be continued when the file grows:
- * Claude Code only appends, so a live session costs only its new lines.
+ * Both transcript formats append, so a live session costs only its new lines.
  */
 interface Tail {
-  parser: TranscriptParser;
+  parser: TranscriptParser | CodexParser;
   /** Bytes parsed so far (always at a line boundary). */
   offset: number;
   /** The byte before `offset`, to notice a rewritten file. */
@@ -118,13 +124,16 @@ async function byteAt(file: string, pos: number): Promise<number | undefined> {
 }
 
 /** Brings `tail` up to the end of `file` (or starts a new one); never reads the file whole. */
-async function advance(file: string, tail: Tail | undefined, opts: ParseOptions): Promise<Tail> {
+async function advance(file: string, tail: Tail | undefined, opts: ParseOptions & Pick<TranscriptFile, "source" | "sessionId">): Promise<Tail> {
   const st = await fs.stat(/*turbopackIgnore: true*/ file);
   let t = tail;
   if (t && (t.ino !== st.ino || st.size < t.offset || (t.offset > 0 && (await byteAt(file, t.offset - 1)) !== t.lastByte))) {
     t = undefined; // replaced or rewritten: start over
   }
-  t ??= { parser: new TranscriptParser(opts), offset: 0, ino: st.ino };
+  if (!t) {
+    const parser = opts.source === "codex" ? new CodexParser(opts) : new TranscriptParser(opts);
+    t = { parser, offset: 0, ino: st.ino };
+  }
   if (st.size === t.offset) return t;
   const maxLineBytes = opts.maxLineBytes ?? limits().maxLineBytes;
   for await (const line of readLines(file, maxLineBytes, t.offset)) {
@@ -137,8 +146,8 @@ async function advance(file: string, tail: Tail | undefined, opts: ParseOptions)
         break;
       }
     }
-    if (line.oversized) t.parser.addOversized(line.head, line.tail, line.bytes);
-    else t.parser.addLine(line.text);
+    if (line.oversized) t.parser.addOversized(line.head, line.tail, line.bytes, line.offset);
+    else t.parser.addLine(line.text, line.offset);
     t.offset = line.end;
   }
   if (t.offset > 0) t.lastByte = await byteAt(file, t.offset - 1);
@@ -153,10 +162,10 @@ interface Tails {
 async function parseSession(t: TranscriptFile, subs: SubagentFile[], textLimit: number, prev?: Tails) {
   const { maxLineBytes } = limits();
   const tails: Tails = { subs: new Map() };
-  tails.main = await advance(t.file, prev?.main, { sessionId: t.sessionId, textLimit, maxLineBytes });
+  const opts = { source: t.source, sessionId: t.sessionId, textLimit, maxLineBytes };
+  tails.main = await advance(t.file, prev?.main, opts);
   for (const sub of subs) {
-    const opts = { sessionId: t.sessionId, agentId: sub.agentId, textLimit, maxLineBytes };
-    tails.subs.set(sub.agentId, await advance(sub.file, prev?.subs.get(sub.agentId), opts));
+    tails.subs.set(sub.agentId, await advance(sub.file, prev?.subs.get(sub.agentId), { ...opts, agentId: sub.agentId }));
   }
   const session = assembleSession(
     t.sessionId,
@@ -271,6 +280,11 @@ async function mapLimit<T, R>(items: T[], n: number, fn: (x: T) => Promise<R>): 
   return out;
 }
 
+async function allTranscripts(): Promise<TranscriptFile[]> {
+  const [claude, codex] = await Promise.all([listTranscriptFiles(), listCodexTranscripts()]);
+  return [...claude, ...codex];
+}
+
 /** Path of a session's main transcript, if there is one. */
 export async function transcriptFile(sessionId: string): Promise<string | undefined> {
   if (!isValidSessionId(sessionId)) return undefined;
@@ -279,8 +293,8 @@ export async function transcriptFile(sessionId: string): Promise<string | undefi
 
 /** mtime:size per session (OpenCode: its rows), used by the live watcher to detect changes. */
 export async function transcriptFingerprints(): Promise<Map<string, string>> {
-  const files = await listTranscriptFiles();
-  const out = new Map(files.map((t) => [t.sessionId, `${t.mtimeMs}:${t.size}`]));
+  const files = await allTranscripts();
+  const out = new Map(files.map((t) => [t.sessionId, fingerprintOf(t, t.source === "codex" ? t.subs : [])]));
   for (const [id, fp] of await openCodeFingerprints()) out.set(id, fp);
   return out;
 }
@@ -295,19 +309,19 @@ export type SessionListItem = SessionSummary &
   SessionActivity & { projectDir?: string; transcriptPath?: string };
 
 export async function listSessions(): Promise<SessionListItem[]> {
-  const files = await listTranscriptFiles();
+  const files = await allTranscripts();
   const live = liveActivity();
   // At most two transcripts are parsed at a time, each streamed with tiny text limits.
   const items: SessionListItem[] = await mapLimit(files, 2, async (t) => ({
       ...(await summaryOf(t)),
       ...activity([t.mtimeMs, Date.parse(live.get(t.sessionId) ?? "")]),
-      projectDir: t.projectDir,
+      projectDir: t.source === "claude-code" ? t.projectDir : undefined,
       transcriptPath: t.file,
     }));
-  // Sessions only known from hooks so far (transcript not found).
   for (const oc of await listOpenCodeSessions()) {
     items.push({ ...oc.summary, ...activity([oc.lastMs]), transcriptPath: oc.where });
   }
+  // Sessions only known from hooks so far (transcript not found).
   const known = new Set(files.map((t) => t.sessionId));
   for (const [id, last] of live) {
     if (known.has(id)) continue;
@@ -327,6 +341,10 @@ export async function getSession(id: string): Promise<(ParsedSession & SessionAc
 
 async function getRawSession(id: string): Promise<(ParsedSession & SessionActivity) | undefined> {
   if (!isValidSessionId(id)) return undefined;
+  if (isCodexSessionId(id)) {
+    const t = (await listCodexTranscripts()).find((f) => f.sessionId === id);
+    if (t) return { ...(await load(t)), ...activity([t.mtimeMs]) };
+  }
   if (isOpenCodeSessionId(id)) {
     const oc = await getOpenCodeSession(id);
     if (oc) return { ...oc.session, ...activity([oc.lastMs]) };

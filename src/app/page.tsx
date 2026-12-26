@@ -82,7 +82,7 @@ async function Detail({ searchParams }: { searchParams: SearchParams }) {
       <div className="grid h-full place-items-center p-8 text-center text-zinc-400">
         <div className="max-w-md space-y-2">
           <p className="text-lg font-semibold text-zinc-100">No session selected</p>
-          <p>Pick a session on the left. New Claude Code and OpenCode sessions appear there as soon as the agent writes them.</p>
+          <p>Pick a session on the left. New Claude Code, Codex and OpenCode sessions appear there as soon as the agent writes them.</p>
         </div>
       </div>
     );
@@ -115,7 +115,7 @@ async function Detail({ searchParams }: { searchParams: SearchParams }) {
                 {s.agentVersion ? ` ${s.agentVersion}` : ""}
               </span>,
               <span key="id" className="font-mono" title={`Session ${s.id}`}>
-                {s.id.slice(0, s.source === "opencode" ? 14 : 8)}
+                {s.id.slice(0, s.source === "claude-code" ? 8 : 14)}
               </span>,
               Boolean(s.maskedSecrets) && (
                 <span

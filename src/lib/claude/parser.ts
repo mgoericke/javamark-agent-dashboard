@@ -99,6 +99,7 @@ interface RawLine {
 }
 
 export interface TranscriptMeta {
+  startedAt?: string;
   sessionId?: string;
   aiTitle?: string;
   customTitle?: string;
@@ -206,7 +207,7 @@ const SKIPPED_LINE = /^\{"type":"(api-request-blob|api-request|file-history-snap
 const DEFAULT_TEXT_LIMIT = 32 * 1024;
 
 /** Caps every string inside a tool input (e.g. the content of a Write). */
-function capValue(v: unknown, max: number, hit: { cut: boolean }, depth = 0): unknown {
+export function capValue(v: unknown, max: number, hit: { cut: boolean }, depth = 0): unknown {
   if (typeof v === "string") {
     if (v.length <= max) return v;
     hit.cut = true;
@@ -560,6 +561,11 @@ export function promptTitle(text: string, max = 80): string | undefined {
 }
 
 export function summarize(id: string, events: SessionEvent[], meta: TranscriptMeta): SessionSummary {
+  // Codex forks may retain older parent events for replay. Their own elapsed
+  // and active time starts at the first (authoritative) rollout header.
+  const codexStart = meta.source === "codex" && meta.startedAt ? Date.parse(meta.startedAt) : NaN;
+  const hasCodexStart = Number.isFinite(codexStart);
+  const timingEvents = hasCodexStart ? events.filter((e) => Date.parse(e.timestamp) >= codexStart) : events;
   let tokens = emptyUsage();
   const tokensByModel: Record<string, TokenUsage> = {};
   const toolUsage: SessionSummary["toolUsage"] = {};
@@ -605,21 +611,29 @@ export function summarize(id: string, events: SessionEvent[], meta: TranscriptMe
         subagentCount++;
         break;
       case "system":
-        if (e.subtype === "turn_duration" && e.durationMs !== undefined) {
+        if (e.subtype === "turn_duration" && e.durationMs !== undefined &&
+          (!hasCodexStart || Date.parse(e.timestamp) >= codexStart)) {
           activeDurationMs = (activeDurationMs ?? 0) + e.durationMs;
         }
         break;
     }
   }
 
-  const times = events.map((e) => Date.parse(e.timestamp)).filter(Number.isFinite);
+  const times = timingEvents.map((e) => Date.parse(e.timestamp)).filter(Number.isFinite);
+  if (hasCodexStart) {
+    times.push(codexStart);
+    // Results update the original call and may be the last record in the log.
+    for (const e of timingEvents) {
+      if (e.kind === "tool_call" && e.completedAt) times.push(Date.parse(e.completedAt));
+    }
+  }
   const start = times.length ? times.reduce((a, b) => (b < a ? b : a)) : undefined;
   const end = times.length ? times.reduce((a, b) => (b > a ? b : a)) : undefined;
   const durationMs = start !== undefined && end !== undefined ? end - start : undefined;
   // Everything but the pauses in which nothing happened. Turn times reported by the agent
   // count if they are higher: they include silent thinking, but miss interrupted turns.
   if (durationMs !== undefined) {
-    const idle = detectIdleGaps(events).reduce((a, g) => (g.kind === "tool" ? a : a + g.durationMs), 0);
+    const idle = detectIdleGaps(timingEvents).reduce((a, g) => (g.kind === "tool" ? a : a + g.durationMs), 0);
     activeDurationMs = Math.min(durationMs, Math.max(durationMs - idle, activeDurationMs ?? 0));
   }
   const title =
@@ -674,17 +688,30 @@ export function assembleSession(id: string, main: ParsedTranscript, subs: Parsed
   const all = [...main.events];
   let omittedLines = main.omittedLines ?? 0;
   for (const sub of subs) {
-    for (const e of sub.events) all.push(e);
+    // A child can copy its parent's history. Parse it for cumulative usage
+    // baselines, then merge only the child's own work into the parent.
+    const childStart = sub.meta.source === "codex" && sub.meta.startedAt ? Date.parse(sub.meta.startedAt) : undefined;
+    for (const e of sub.events) {
+      if (childStart === undefined || Date.parse(e.timestamp) >= childStart) all.push(e);
+    }
     omittedLines += sub.omittedLines ?? 0;
   }
   const events = sortEvents(all);
-  if (events.length) {
-    events.unshift({
+  const start = main.meta.startedAt;
+  const first = events[0]?.timestamp;
+  if (first || start) {
+    const timestamp = start && (main.meta.source === "codex" || !first || Date.parse(start) < Date.parse(first)) ? start : first;
+    // Keep parent history in chronological replay order, with the fork's
+    // session_start marker at its actual start rather than the parent's.
+    const index = main.meta.source === "codex"
+      ? events.findIndex((e) => Date.parse(e.timestamp) >= Date.parse(timestamp))
+      : 0;
+    events.splice(index < 0 ? events.length : index, 0, {
       id: `${id}:start`,
       kind: "session_start",
       sessionId: id,
-      timestamp: events[0].timestamp,
-      source: SOURCE,
+      timestamp,
+      source: main.meta.source ?? SOURCE,
       cwd: main.meta.cwd,
       gitBranch: main.meta.gitBranch,
       agentVersion: main.meta.agentVersion,

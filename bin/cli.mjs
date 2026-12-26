@@ -28,6 +28,8 @@ Usage: javamark-agent-dashboard [options]
   --no-open      Do not open the browser
   --rebuild      Rebuild the app before starting
   --projects <dir>     Transcript folder (default ~/.claude/projects)
+  --codex-dir <dir>    Codex sessions folder (default $CODEX_HOME/sessions or ~/.codex/sessions)
+  --no-codex           Don't read Codex sessions
   --opencode-dir <dir> OpenCode data folder (default ~/.local/share/opencode)
   --no-opencode        Don't read OpenCode sessions
   --max-line-mb <n>    Skip transcript lines above n MB (default 8)
@@ -41,6 +43,7 @@ Usage: javamark-agent-dashboard [options]
 
 Data: ~/.javamark-agent-dashboard (override with AGENT_DASHBOARD_HOME)
 Transcripts: ~/.claude/projects (override with CLAUDE_PROJECTS_DIR)
+Codex: ~/.codex/sessions (override with CODEX_SESSIONS_DIR)
 OpenCode: ~/.local/share/opencode/opencode*.db (override with OPENCODE_DATA_DIR)`);
   process.exit(0);
 }
@@ -57,6 +60,7 @@ const env = { ...process.env, AGENT_DASHBOARD_HOME: home, NEXT_TELEMETRY_DISABLE
 // Flags that map onto env vars read by the server (see src/lib/limits.ts).
 for (const [flag, name] of [
   ["--projects", "CLAUDE_PROJECTS_DIR"],
+  ["--codex-dir", "CODEX_SESSIONS_DIR"],
   ["--opencode-dir", "OPENCODE_DATA_DIR"],
   ["--max-line-mb", "AGENT_DASHBOARD_MAX_LINE_MB"],
   ["--max-text-kb", "AGENT_DASHBOARD_MAX_TEXT_KB"],
@@ -66,6 +70,7 @@ for (const [flag, name] of [
   const i = args.indexOf(flag);
   if (i >= 0 && args[i + 1]) env[name] = flag.endsWith("dir") || flag === "--projects" ? path.resolve(args[i + 1]) : args[i + 1];
 }
+if (args.includes("--no-codex")) env.AGENT_DASHBOARD_CODEX = "0";
 if (args.includes("--no-opencode")) env.AGENT_DASHBOARD_OPENCODE = "0";
 if (args.includes("--no-mask-secrets")) env.AGENT_DASHBOARD_MASK_SECRETS = "0";
 

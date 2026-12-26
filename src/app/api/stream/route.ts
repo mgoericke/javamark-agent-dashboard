@@ -2,7 +2,8 @@ import type { NextRequest } from "next/server";
 import { subscribe, type BusMessage } from "@/lib/live/bus";
 import { maskLiveEvent } from "@/lib/secrets";
 import { transcriptFingerprints } from "@/lib/claude/store";
-import { sessionsFor } from "@/lib/claude/project-filter";
+import { defaultProject, sessionsFor } from "@/lib/claude/project-filter";
+import { resolveProjectFilter } from "@/lib/projects";
 
 /**
  * Server-Sent Events: `live` (new/updated hook event) and `session-updated`
@@ -14,18 +15,27 @@ export async function GET(req: NextRequest) {
   const q = req.nextUrl.searchParams;
   const sessionId = q.get("sessionId") ?? undefined;
   const selected = q.get("s") ?? undefined;
-  const { filter } = await sessionsFor(q.get("project"));
-  // Ids of the filtered project's sessions; refreshed (at most every 5 s) when an unknown id shows up.
+  const project = q.get("project");
+  const filter = resolveProjectFilter(project, defaultProject());
   let ids = new Set<string>();
+  let known = new Set<string>();
   let refreshedAt = 0;
+  let refreshing: Promise<void> | undefined;
   const refresh = async () => {
+    const { all, sessions } = await sessionsFor(project);
+    known = new Set(all.map((s) => s.id));
+    ids = new Set(sessions.map((s) => s.id));
     refreshedAt = Date.now();
-    ids = new Set((await sessionsFor(q.get("project"))).sessions.map((s) => s.id));
   };
   if (filter) await refresh();
   const inScope = async (id: string) => {
     if (!filter || id === selected || ids.has(id)) return true;
-    if (Date.now() - refreshedAt > 5_000) await refresh();
+    // A new rollout may only trigger one update. Throttle rechecks of other
+    // projects, but look up new IDs immediately and share the scan across a poll.
+    if (!known.has(id) || Date.now() - refreshedAt > 5_000) {
+      refreshing ??= refresh().finally(() => { refreshing = undefined; });
+      await refreshing;
+    }
     return ids.has(id);
   };
   const encoder = new TextEncoder();

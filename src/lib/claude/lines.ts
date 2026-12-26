@@ -19,7 +19,7 @@ const HEAD = 64 * 1024;
 const TAIL = 8 * 1024;
 const NL = 0x0a;
 
-export async function* readLines(file: string, maxLineBytes: number, start = 0): AsyncGenerator<Line> {
+export async function* readLines(file: string, maxLineBytes: number, start = 0, highWaterMark = 1 << 20): AsyncGenerator<Line> {
   let parts: Buffer[] = [];
   let size = 0;
   // Oversized line state
@@ -63,7 +63,7 @@ export async function* readLines(file: string, maxLineBytes: number, start = 0):
     }
   };
 
-  for await (const chunk of createReadStream(/*turbopackIgnore: true*/ file, { highWaterMark: 1 << 20, start }) as AsyncIterable<Buffer>) {
+  for await (const chunk of createReadStream(/*turbopackIgnore: true*/ file, { highWaterMark, start }) as AsyncIterable<Buffer>) {
     let from = 0;
     let nl: number;
     while ((nl = chunk.indexOf(NL, from)) !== -1) {
