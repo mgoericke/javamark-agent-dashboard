@@ -102,6 +102,33 @@ describe("Codex rollouts", () => {
     expect(events).toContainEqual(expect.objectContaining({ kind: "system", subtype: "turn_duration", durationMs: 10800000 }));
   });
 
+  it("excludes the first long idle gap from a fork's active time", async () => {
+    writeFileSync(file, header + row(-60, "session_meta", { id: "original" }) + msg(-59, "user", "Old") +
+      msg(600, "user", "Continue") + msg(610, "assistant", "Done"));
+    expect((await getSession(sessionId))!.summary).toMatchObject({ durationMs: 610000, activeDurationMs: 10000 });
+  });
+
+  it("counts a final tool through its recorded completion", async () => {
+    writeFileSync(file, header + prompt + call(2, "a", "exec_command", { cmd: "pytest" }) +
+      result(302, "a", "Process exited with code 1\nOutput:\n1 failed, 4 passed in 300s"));
+    const s = (await getSession(sessionId))!;
+    expect(buildFlowGraph(s.events).durationMs).toBe(302000);
+    expect(s.summary.durationMs).toBe(302000);
+  });
+
+  it("does not count the parent's work twice when a child inherits history", async () => {
+    const history = prompt + call(2, "shared", "exec_command", { cmd: "pytest" }) +
+      result(3, "shared", "Process exited with code 0\n1 passed in 1.0s") +
+      event(3, { type: "token_count", info: { total_token_usage: { input_tokens: 100, output_tokens: 10 } } });
+    writeFileSync(file, header + history + call(4, "a", "spawn_agent", {}) + result(5, "a", '{"agent_id":"one"}'));
+    const child = row(5, "session_meta", { id: "one", source: { subagent: { thread_spawn: { parent_thread_id: id } } } });
+    writeFileSync(path.join(path.dirname(file), "rollout-child.jsonl"), child + header + history +
+      event(6, { type: "token_count", info: { total_token_usage: { input_tokens: 120, output_tokens: 15 } } }));
+    const { summary, events } = (await getSession(sessionId))!;
+    expect(analyzeSession(events).tests.runs).toHaveLength(1);
+    expect(totalTokens(summary.tokens)).toBe(135);
+  });
+
   it("announces only matching new rollouts immediately after opening a project stream", async () => {
     const request = new NextRequest("http://localhost/api/stream?project=shop", { signal: AbortSignal.timeout(1000) });
     const reader = (await openStream(request)).body!.pipeThrough(new TextDecoderStream()).getReader();

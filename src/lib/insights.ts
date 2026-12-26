@@ -160,6 +160,13 @@ export function detectIdleGaps(events: SessionEvent[], minMs = IDLE_MIN_MS): Idl
   let busyUntil = Number.NaN;
   let busyIso = "";
   for (const e of events) {
+    // A Codex fork can replay older events before its own start. Measure
+    // the wait for its first prompt from the new session's header.
+    if (e.kind === "session_start" && e.source === "codex") {
+      busyUntil = Date.parse(e.timestamp);
+      busyIso = e.timestamp;
+      continue;
+    }
     if (!isActivity(e)) continue;
     const t = Date.parse(e.timestamp);
     if (!Number.isFinite(t)) continue;

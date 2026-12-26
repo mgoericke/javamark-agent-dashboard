@@ -620,7 +620,13 @@ export function summarize(id: string, events: SessionEvent[], meta: TranscriptMe
   }
 
   const times = timingEvents.map((e) => Date.parse(e.timestamp)).filter(Number.isFinite);
-  if (hasCodexStart) times.push(codexStart);
+  if (hasCodexStart) {
+    times.push(codexStart);
+    // Results update the original call and may be the last record in the log.
+    for (const e of timingEvents) {
+      if (e.kind === "tool_call" && e.completedAt) times.push(Date.parse(e.completedAt));
+    }
+  }
   const start = times.length ? times.reduce((a, b) => (b < a ? b : a)) : undefined;
   const end = times.length ? times.reduce((a, b) => (b > a ? b : a)) : undefined;
   const durationMs = start !== undefined && end !== undefined ? end - start : undefined;
@@ -682,7 +688,12 @@ export function assembleSession(id: string, main: ParsedTranscript, subs: Parsed
   const all = [...main.events];
   let omittedLines = main.omittedLines ?? 0;
   for (const sub of subs) {
-    for (const e of sub.events) all.push(e);
+    // A child can copy its parent's history. Parse it for cumulative usage
+    // baselines, then merge only the child's own work into the parent.
+    const childStart = sub.meta.source === "codex" && sub.meta.startedAt ? Date.parse(sub.meta.startedAt) : undefined;
+    for (const e of sub.events) {
+      if (childStart === undefined || Date.parse(e.timestamp) >= childStart) all.push(e);
+    }
     omittedLines += sub.omittedLines ?? 0;
   }
   const events = sortEvents(all);

@@ -21,7 +21,7 @@ export interface LiveDb {
 }
 
 /** Bump when the summary format or calculation changes, so cached summaries are rebuilt. */
-const INDEX_VERSION = 8;
+const INDEX_VERSION = 9;
 
 export function defaultDbFile(): string {
   const home = process.env.AGENT_DASHBOARD_HOME ?? path.join(os.homedir(), ".javamark-agent-dashboard");
