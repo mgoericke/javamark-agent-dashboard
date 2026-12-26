@@ -14,7 +14,8 @@ const statusNames = {
   invalid: "Check setup",
   unsupported: "Update Node.js",
 };
-const setup = "https://github.com/mgoericke/javamark-agent-";
+const sandboxGuide =
+  "https://github.com/mgoericke/javamark-agent-sandbox#quick-start";
 
 function ComponentRow({
   name,
@@ -25,7 +26,7 @@ function ComponentRow({
   name: string;
   item: Detection;
   note: string;
-  guide: string;
+  guide?: string;
 }) {
   const needsSetup = [
     "missing",
@@ -41,7 +42,7 @@ function ComponentRow({
         {item.version && <code>v{item.version}</code>}
         <div className="integration-note">
           {note}{" "}
-          {needsSetup && (
+          {needsSetup && guide && (
             <a href={guide} target="_blank" rel="noopener noreferrer">
               Setup guide ↗
             </a>
@@ -65,7 +66,7 @@ function webNote(item: Detection, sandbox: boolean) {
   if (item.status === "missing")
     return sandbox
       ? "Point AGENT_DASHBOARD_SANDBOX_DIR at the web-ui folder."
-      : "Set AGENT_DASHBOARD_ROUTER_DIR to the built package or install its CLI.";
+      : "If you have a local build, set AGENT_DASHBOARD_ROUTER_DIR to its package directory.";
   return sandbox
     ? "Standalone manager for sandboxes, kits and networking."
     : "Standalone editor for models, project overrides and quotas.";
@@ -94,8 +95,6 @@ export function IntegrationStatus({
     return () => controller.abort();
   }, [attempt]);
   const data = result !== "error" && result;
-  const sandbox = setup + "sandbox#quick-start",
-    router = setup + "router#schnellstart";
   return (
     <div className="integrations">
       <div className="integration-heading">
@@ -123,7 +122,7 @@ export function IntegrationStatus({
                 <ComponentRow
                   name="Docker Sandboxes"
                   item={data.sbx}
-                  guide={sandbox}
+                  guide={sandboxGuide}
                   note={
                     data.sbx.status === "missing"
                       ? "Install sbx and add it to PATH to follow sandbox sessions."
@@ -135,7 +134,7 @@ export function IntegrationStatus({
                 <ComponentRow
                   name="Agent Sandbox Web UI"
                   item={data.sandbox}
-                  guide={sandbox}
+                  guide={sandboxGuide}
                   note={webNote(data.sandbox, true)}
                 />
               </>
@@ -155,7 +154,6 @@ export function IntegrationStatus({
                 <ComponentRow
                   name="Agent Router plugin"
                   item={data.plugin}
-                  guide={router}
                   note={
                     data.plugin.status === "configured"
                       ? "Registered in the global OpenCode configuration."
@@ -163,13 +161,12 @@ export function IntegrationStatus({
                         ? "An alternate path or JSONC file was found. Verify registration in the standalone router."
                         : data.plugin.status === "invalid"
                           ? "Check the plugin files and global OpenCode configuration."
-                          : "Use the router installer to register the plugin in OpenCode."
+                          : "If you use Agent Router, check its local OpenCode registration."
                   }
                 />
                 <ComponentRow
                   name="Agent Router configurator"
                   item={data.router}
-                  guide={router}
                   note={webNote(data.router, false)}
                 />
               </>
