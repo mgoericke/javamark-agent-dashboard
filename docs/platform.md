@@ -9,7 +9,7 @@ The local reference on port 3742 uses synthetic data. Its source is archived sep
 ## Integration boundaries
 
 - The dashboard owns presentation, session discovery and the local HTTP endpoint.
-- The dashboard manages the sandbox lifecycle with its own module, see below. The standalone Sandbox tool keeps networking, kits and IDE access and is never changed for the dashboard. Session discovery from PR #29 remains opt-in via the CLI. Merely opening the dashboard must not start Docker or copy sandbox data.
+- The dashboard manages the sandbox lifecycle, secrets and allowed domains with its own module, see below. The standalone Sandbox tool keeps kits and IDE access and is never changed for the dashboard. Session discovery from PR #29 remains opt-in via the CLI. Merely opening the dashboard must not start Docker or copy sandbox data.
 - Router owns model catalogs, configuration precedence, backups and routing decisions. Configuration writes require a selected environment and explicit confirmation.
 - Keep both tools independently installable. Future adapters should report availability and compatible versions before exposing actions. No background service is required by the shell.
 - PR #28 changes provider handling and also touches the session page. Preserve its provider-specific behavior when reconciling changes. No Codex support is assumed here.
@@ -54,5 +54,7 @@ The Sandboxes panel lists, creates, starts, stops and removes local sandboxes. T
 - The API is a Pages route, since only that gives access to the client socket. It requires the loopback Host, same-origin Fetch Metadata, a custom header and, for writes, the exact Origin.
 - src/lib/local-peer.ts then checks that the client socket belongs to a known browser process of the same OS user (lsof, PowerShell on Windows). This keeps out port forwarders, containers and command line tools. A process name is no proof of identity, so it does not stop malicious code already running under this account.
 - The start page refuses to be framed.
+- src/lib/sandbox-access.ts covers secrets, allowed domains and the network log. Secret values only travel from the form to sbx; responses carry the hint sbx reports. It refuses secrets named `mcp:…`, because sbx manages them for MCP servers such as the IntelliJ access.
+- sbx can only remove a whole network rule. Each domain therefore lists the others in its rule, and removal is refused with 409 unless the request names all of them. Domain notes live in memory, because sbx has no field for them.
 
-Next steps: secrets, domains and the network log, then kits and sbxenv.yaml.
+Next steps: kits and sbxenv.yaml.

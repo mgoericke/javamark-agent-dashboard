@@ -1,7 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { UserError } from "@/lib/agent-sandbox/backend/types";
 import { sameLocalUser } from "@/lib/local-peer";
-import { listFolders, sandboxManager } from "@/lib/sandbox-manager";
+import { listFolders, sandboxServices } from "@/lib/sandbox-manager";
 import { fromDashboard } from "@/lib/sandbox-manager-request";
 
 // A Pages API route, because only it gives access to the client's socket.
@@ -21,30 +21,55 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     });
   }
 
-  const manager = sandboxManager();
-  const [name = "", action = ""] = [req.query.path ?? []].flat();
+  const { manager, access } = sandboxServices();
+  const [resource = "", name = "", action = ""] = [req.query.path ?? []].flat();
+  const body = req.body && typeof req.body === "object" ? req.body : {};
+  const query = (key: string) => [req.query[key] ?? ""].flat()[0];
+  const accepted = () => res.status(202).json({ ok: true });
+  const done = () => res.json({ ok: true });
   try {
-    switch (`${method} ${name && ":name"}${action && "/" + action}`) {
-      case "GET ":
+    switch (`${method} ${resource}${name && "/:name"}${action && "/" + action}`) {
+      case "GET folders":
+        return res.json(await listFolders(query("dir")));
+
+      case "GET sandboxes":
         return res.json(await manager.overview());
-      case "GET :name":
-        if (name !== "folders") break;
-        return res.json(await listFolders(String(req.query.dir ?? "")));
-      case "POST ":
-        await manager.create(req.body && typeof req.body === "object" ? req.body : {});
-        return res.status(202).json({ ok: true });
-      case "POST :name/start":
+      case "POST sandboxes":
+        await manager.create(body);
+        return accepted();
+      case "POST sandboxes/:name/start":
         await manager.start(name);
-        return res.status(202).json({ ok: true });
-      case "POST :name/stop":
+        return accepted();
+      case "POST sandboxes/:name/stop":
         await manager.stop(name);
-        return res.status(202).json({ ok: true });
-      case "POST :name/dismiss":
+        return accepted();
+      case "POST sandboxes/:name/dismiss":
         manager.dismiss(name);
-        return res.json({ ok: true });
-      case "DELETE :name":
+        return done();
+      case "DELETE sandboxes/:name":
         await manager.remove(name);
-        return res.status(202).json({ ok: true });
+        return accepted();
+
+      case "GET secrets":
+        return res.json(await access.secrets());
+      case "POST secrets":
+        await access.setSecret(body);
+        return done();
+      case "DELETE secrets":
+        await access.removeSecret(query("name"), query("scope"));
+        return done();
+
+      case "GET domains":
+        return res.json(await access.domains());
+      case "POST domains":
+        await access.addDomain(body);
+        return done();
+      case "DELETE domains":
+        await access.removeDomain(query("domain"), [req.query.with ?? []].flat());
+        return done();
+
+      case "GET network-log":
+        return res.json(await access.networkLog());
     }
     return res.status(404).json({ error: "Unknown path" });
   } catch (e) {

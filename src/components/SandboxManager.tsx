@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { api, message } from "./sandbox-api";
 import type { Sandbox } from "@/lib/agent-sandbox/backend/types";
 import type { FolderList, SandboxOperation, SandboxOverview } from "@/lib/sandbox-manager";
 
@@ -8,22 +9,6 @@ const agents = { "claude-code": "Claude Code", codex: "Codex", opencode: "OpenCo
 const working = { create: "Creating…", start: "Starting…", stop: "Stopping…", remove: "Removing…" };
 const failed = { create: "Could not create", start: "Could not start", stop: "Could not stop", remove: "Could not remove" };
 const statuses = { running: "Running", stopped: "Stopped", starting: "Starting…", stopping: "Stopping…", error: "Error" };
-
-async function api<T>(path = "", method = "GET", body?: unknown): Promise<T> {
-  const response = await fetch("/api/sandbox-manager" + path, {
-    method,
-    cache: "no-store",
-    headers: {
-      "x-agent-dashboard": "sandboxes",
-      ...(body ? { "Content-Type": "application/json" } : {}),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error ?? `Request failed (${response.status})`);
-  return data;
-}
-const message = (e: unknown) => (e instanceof Error ? e.message : "Request failed");
 
 function FolderPicker({ start, onPick }: { start: string; onPick: (path: string) => void }) {
   const [dir, setDir] = useState(start);
@@ -94,7 +79,7 @@ function CreateForm({ onCreated, onCancel }: { onCreated: () => void; onCancel: 
     setSending(true);
     setError("");
     try {
-      await api("", "POST", {
+      await api("/sandboxes", "POST", {
         name,
         projectPath: path,
         agent: data.get("agent"),
@@ -192,7 +177,7 @@ function Row({
   const other = /^Agent in sbx: (.+)$/.exec(sandbox.detail ?? "")?.[1];
   async function run(path: string, method = "POST") {
     setSending(true);
-    await act(`/${encodeURIComponent(name)}${path}`, method);
+    await act(`/sandboxes/${encodeURIComponent(name)}${path}`, method);
     setSending(false);
     setConfirming(false);
   }
@@ -257,7 +242,7 @@ export function SandboxManager() {
   const refresh = useCallback(async () => {
     const request = ++latest.current;
     try {
-      const next = await api<SandboxOverview>();
+      const next = await api<SandboxOverview>("/sandboxes");
       if (request !== latest.current) return;
       setData(next);
       setError("");
@@ -334,7 +319,7 @@ export function SandboxManager() {
               <span>
                 {failed[o.kind]} <strong>{o.name}</strong>: {o.error}
               </span>
-              <button onClick={() => act(`/${encodeURIComponent(o.name)}/dismiss`, "POST")}>Dismiss</button>
+              <button onClick={() => act(`/sandboxes/${encodeURIComponent(o.name)}/dismiss`, "POST")}>Dismiss</button>
             </div>
           ),
       )}

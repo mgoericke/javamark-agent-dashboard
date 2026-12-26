@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { SandboxManager } from "./SandboxManager";
+import { SandboxPanel } from "./SandboxPanel";
 import { SandboxSessions } from "./SandboxSessions";
 import { IntegrationStatus } from "./Integrations";
 import { useRouter } from "next/navigation";
@@ -43,7 +43,17 @@ const questions = [
   [
     "Sandboxes",
     "Where can I manage sandboxes?",
-    "Open Sandboxes to create, start, stop and remove local Docker Sandboxes. This works in Chrome, Edge, Firefox and Safari on this computer under your own user account. Secrets, networking, kits and IDE access are available in the standalone Agent Sandbox tool.",
+    "Open Sandboxes to create, start, stop and remove local Docker Sandboxes. This works in Chrome, Edge, Firefox and Safari on this computer under your own user account. Kits, environment files and IDE access are available in the standalone Agent Sandbox tool.",
+  ],
+  [
+    "Sandboxes",
+    "Can an agent see my secrets?",
+    "No. The sandbox only sees a placeholder. The sbx proxy replaces it on this computer, and only for the hosts of that secret. The dashboard never shows or stores the value.",
+  ],
+  [
+    "Sandboxes",
+    "Why is a request blocked?",
+    "sbx blocks every domain without an allow rule. Open Sandboxes, Network log to see blocked requests and allow a domain. Domains you allow there apply to all sandboxes.",
   ],
   [
     "Agent Router",
@@ -287,18 +297,13 @@ export function PlatformShell({
                 </>
               )}
               {panel === "Sandboxes" && (
-                <>
-                  <SandboxManager />
+                <SandboxPanel>
                   <SandboxSessions onSessions={() => setPanel("Sessions")} />
-                </>
-              )}
-              {panel !== "Help & FAQ" && <IntegrationStatus panel={panel} />}
-              {panel === "Sandboxes" && (
-                <>
+                  <IntegrationStatus panel={panel} />
                   <h2>More sandbox tools</h2>
                   <p>
-                    Secrets, networking, kits and IDE access are available in
-                    the standalone tool.
+                    Kits, environment files and IDE access are available in the
+                    standalone tool.
                   </p>
                   <External href={repository + "sandbox"}>
                     Agent Sandbox ↗
@@ -306,7 +311,10 @@ export function PlatformShell({
                   <External href="https://plugins.jetbrains.com/plugin/37593-agent-sandbox">
                     IntelliJ Plugin ↗
                   </External>
-                </>
+                </SandboxPanel>
+              )}
+              {panel !== "Help & FAQ" && panel !== "Sandboxes" && (
+                <IntegrationStatus panel={panel} />
               )}
               {panel === "Agent Router" && (
                 <>

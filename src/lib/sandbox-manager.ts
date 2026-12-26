@@ -4,6 +4,7 @@ import { resolve, sep } from "node:path";
 import { checkProjectPath, createSbxBackend } from "./agent-sandbox/backend/sbx.ts";
 import { UserError, type AgentType, type Sandbox, type SandboxBackend } from "./agent-sandbox/backend/types.ts";
 import { SBX_AGENTS, checkName } from "./agent-sandbox/kits.ts";
+import { createSandboxAccess, type SandboxAccess } from "./sandbox-access.ts";
 
 /** Something sbx is doing (or failed to do) to one sandbox. */
 export interface SandboxOperation {
@@ -119,8 +120,14 @@ export function createSandboxManager(backend: ManagedBackend) {
 export type SandboxManager = ReturnType<typeof createSandboxManager>;
 
 // One instance per process: route modules can be loaded more than once.
-const shared = globalThis as typeof globalThis & { __sandboxManager?: SandboxManager };
-export const sandboxManager = () => (shared.__sandboxManager ??= createSandboxManager(createSbxBackend()));
+const shared = globalThis as typeof globalThis & { __sandboxes?: { manager: SandboxManager; access: SandboxAccess } };
+export function sandboxServices() {
+  if (!shared.__sandboxes) {
+    const backend = createSbxBackend();
+    shared.__sandboxes = { manager: createSandboxManager(backend), access: createSandboxAccess(backend) };
+  }
+  return shared.__sandboxes;
+}
 
 export interface FolderList {
   path: string;

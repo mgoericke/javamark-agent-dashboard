@@ -452,17 +452,22 @@ plays them faster.
 ## Manage Docker Sandboxes (experimental)
 
 Open **Sandboxes** in the left navigation to create, start, stop and remove local
-[Docker Sandboxes](https://docs.docker.com/ai/sandboxes/). You need `sbx` and a Docker login (`sbx login`).
+[Docker Sandboxes](https://docs.docker.com/ai/sandboxes/), and to manage their secrets and network access. You need `sbx` and a Docker login (`sbx login`).
 Set `SBX_BIN` if the dashboard doesn't find `sbx`. **These actions change your real sandboxes.** The
 dashboard calls `sbx` for this only while the panel is open.
 
 - A new sandbox gets one project folder below your home directory, your global sbx secrets and, if you
   registered it, the filtered IntelliJ access `idea-safe`.
 - Only stopped sandboxes can be removed. The project folder stays, everything else in the sandbox is lost.
+- **Secrets:** add, replace or delete sbx secrets for all sandboxes or for one. The dashboard passes the value
+  to `sbx` and never shows or stores it. Secrets named `mcp:…` belong to sbx and can't be changed here.
+- **Domains:** allow or block a domain. This always applies to **all** sandboxes. sbx can only remove a whole
+  rule, so the panel names the other domains that would go too and asks first.
+- **Network log:** see which hosts the sandboxes tried to reach, and allow a blocked one from there.
 - Use Chrome, Edge, Firefox or Safari on the same computer and under the same user account. Other
   programs are refused. Don't forward or proxy the dashboard port. Linux needs `lsof`.
 
-Secrets, domains, kits and IDE access are managed in the standalone
+Kits and IDE access are managed in the standalone
 [Agent Sandbox](https://github.com/mgoericke/javamark-agent-sandbox) tool. The sbx code in
 [`src/lib/agent-sandbox`](src/lib/agent-sandbox/NOTICE.md) is copied from there (Apache-2.0).
 

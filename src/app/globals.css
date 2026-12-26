@@ -198,3 +198,18 @@ html[data-initial-wide] .platform-nav, .platform-nav[data-wide=true] { min-width
 .folder-picker ul { max-height:220px; margin-top:6px; overflow:auto }
 .folder-picker li button { width:100%; border:0; text-align:left }
 @media (max-width:640px) { .sandbox-manager .integration-row { flex-wrap:wrap } }
+
+.sandbox-tabs { display:flex; gap:4px; border-bottom:1px solid var(--color-zinc-800) }
+.sandbox-tabs button { cursor:pointer; padding:9px 12px; margin-bottom:-1px; font-size:13px; font-weight:550; color:var(--color-zinc-400); border-bottom:2px solid transparent }
+.sandbox-tabs button:hover { color:var(--foreground) }
+.sandbox-tabs button[aria-pressed=true] { color:var(--color-violet-300); border-color:currentColor }
+.sandbox-ask { max-width:280px; font-size:13px }
+.sandbox-manager .sandbox-ask p { margin:0 0 8px; overflow-wrap:anywhere }
+.sandbox-manager .sandbox-actions:has(.sandbox-ask) { width:220px }
+.sandbox-form .sandbox-inline { align-items:center }
+.sandbox-filters { display:flex; align-items:center; gap:16px; padding-bottom:12px; font-size:13px; border-bottom:1px solid var(--color-zinc-800) }
+.sandbox-filters select { padding:5px 9px; border:1px solid var(--color-zinc-700); background:var(--color-zinc-900); border-radius:6px }
+.sandbox-filters button { margin-left:auto }
+.platform-panel .sandbox-filters label { justify-content:flex-start; gap:8px; padding:0; border:0 }
+.sandbox-defaults { padding-bottom:14px; font-size:13px; line-height:1.9; overflow-wrap:anywhere }
+.sandbox-defaults span { color:var(--color-zinc-400) }
