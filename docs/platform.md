@@ -61,6 +61,7 @@ The area's styles are in src/components/sandboxes.css, all below `.sandbox-area`
 
 - src/lib/sandbox-kits.ts covers kits, the five sbx settings for them and sbxenv.yaml. A file is only saved if its content is still the one the editor started from. `sbx env plan` checks it; `sbx env run` is only offered as a command to copy, because the file can run commands on the host.
 - src/lib/sandbox-catalog.ts lists the kits of javamark-agent-sandbox, and src/lib/agent-sandbox/examples.ts holds its environment files unchanged. Both are part of the package, because npx users have no checkout. Update them by hand when that repository changes.
+- src/components/SandboxNew.tsx is the only way to a new sandbox. It offers SandboxWizard.tsx (guided, the default) and SandboxEnvFile.tsx (own file). They are not separate pages in the navigation.
 - src/components/SandboxWizard.tsx creates a sandbox either directly or through a file. `sbx create` can't do everything a file can, so the direct way is blocked with a reason instead of dropping settings.
 - Pages of the area must not jump. useList and useKept in sandbox-ui.tsx remember data and input in memory across pages, the scrollbar keeps its space, and texts that appear later have a reserved line.
 - src/components/PluginWidget.tsx embeds JetBrains' install button as a cross-origin frame. Do not load JetBrains' mp-widget.js instead: it would run with access to transcripts and the sandbox API. The frame needs allow-same-origin, without it JetBrains' page stays blank. This keeps its own origin, not the dashboard's.

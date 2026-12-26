@@ -2,16 +2,17 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { SandboxDomains, SandboxNetworkLog, SandboxSecrets } from "./SandboxAccess";
-import { SandboxEnvFile } from "./SandboxEnvFile";
 import { SandboxKits } from "./SandboxKits";
 import { SandboxOverviewPage } from "./SandboxManager";
-import { emptyWizard, SandboxWizard, type Wizard } from "./SandboxWizard";
+import { SandboxNew, type Way } from "./SandboxNew";
+import { emptyWizard, type Wizard } from "./SandboxWizard";
 import { preload, remember, remembered } from "./sandbox-ui";
 import { MARKETPLACE, PluginWidget } from "./PluginWidget";
 import "./sandboxes.css";
 
-const views = ["Overview", "Create", "Environment file", "Kits", "Secrets", "Domains", "Network log"] as const;
-type View = (typeof views)[number];
+const views = ["Overview", "Kits", "Secrets", "Domains", "Network log"] as const;
+/** "New" has no entry in the navigation, the button on the overview opens it. */
+type View = (typeof views)[number] | "New";
 
 function KnownIssues() {
   return (
@@ -35,11 +36,9 @@ function KnownIssues() {
 export function SandboxPanel({ onSessions }: { onSessions: () => void }) {
   const [view, setView] = useState<View>("Overview");
   const [scope, setScope] = useState("global");
-  const [envDir, setEnvDir] = useState<string>();
   const area = useRef<HTMLElement>(null);
   function open(next: View, secretScope = "global") {
     setScope(secretScope);
-    setEnvDir(undefined);
     setView(next);
   }
   useEffect(() => preload(["/secrets", "/domains", "/kit-settings"]), []);
@@ -57,7 +56,7 @@ export function SandboxPanel({ onSessions }: { onSessions: () => void }) {
         </div>
         <nav aria-label="Sandbox views">
           {views.map((name) => (
-            <button key={name} aria-current={view === name ? "page" : undefined} onClick={() => open(name)}>
+            <button key={name} aria-current={view === name ? "page" : view === "New" && name === "Overview" ? "true" : undefined} onClick={() => open(name)}>
               {name}
             </button>
           ))}
@@ -67,29 +66,21 @@ export function SandboxPanel({ onSessions }: { onSessions: () => void }) {
         {view === "Overview" && (
           <SandboxOverviewPage
             onSessions={onSessions}
-            onCreate={() => open("Create")}
+            onCreate={() => open("New")}
             onAddSecret={(name) => open("Secrets", name)}
             onNetworkLog={() => open("Network log")}
           />
         )}
-        {view === "Create" && (
-          <SandboxWizard
-            onDone={() => open("Overview")}
-            onSecrets={() => open("Secrets")}
-            onKits={() => open("Kits")}
-            onEnvFile={(dir) => {
-              open("Environment file");
-              setEnvDir(dir);
-            }}
-          />
+        {view === "New" && (
+          <SandboxNew onDone={() => open("Overview")} onSecrets={() => open("Secrets")} onKits={() => open("Kits")} />
         )}
-        {view === "Environment file" && <SandboxEnvFile initialDir={envDir} />}
         {view === "Kits" && (
           <SandboxKits
             onUse={(id) => {
               const wizard = remembered<Wizard>("wizard") ?? emptyWizard;
               remember("wizard", { ...wizard, step: Math.min(wizard.step, 2), chosen: { [id]: {}, ...wizard.chosen } });
-              open("Create");
+              remember("way", "guided" satisfies Way);
+              open("New");
             }}
           />
         )}

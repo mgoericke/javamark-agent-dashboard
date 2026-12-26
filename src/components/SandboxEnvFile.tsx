@@ -5,7 +5,7 @@ import { envExamples } from "@/lib/agent-sandbox/examples";
 import type { EnvFileView } from "@/lib/sandbox-kits";
 import { EnvResult, useEnvFile } from "./env-file";
 import { FolderField } from "./FolderField";
-import { Ask, PageHead, useKept } from "./sandbox-ui";
+import { Ask, useKept } from "./sandbox-ui";
 
 /** The text, and what it was before the user changed it. */
 interface Editor {
@@ -42,10 +42,6 @@ export function SandboxEnvFile({ initialDir }: { initialDir?: string }) {
   const saved = env.file?.exists && env.file.content === text;
   return (
     <>
-      <PageHead title="Environment file">
-        An <code>sbxenv.yaml</code> describes the sandbox of a project: agent, kits, extra folders and ports. Commit it, and
-        everyone who works on the project gets the same sandbox.
-      </PageHead>
       <form
         className="sb-panel sb-editor"
         onSubmit={(e) => {
@@ -56,7 +52,8 @@ export function SandboxEnvFile({ initialDir }: { initialDir?: string }) {
       >
         <div>
           <label htmlFor="env-content">sbxenv.yaml</label>
-          <small id="env-content-hint">Type or paste it, or start with an example.</small>
+          <small id="env-content-hint">Agent, kits, extra folders and ports of a project. Commit the file, and everyone gets the same sandbox. Type or paste it, start
+            with an example, or open the file of a project below.</small>
         </div>
         <div className="sb-chips" role="group" aria-label="Examples">
           {envExamples.map((example) => (

@@ -10,7 +10,7 @@ import { FolderField } from "./FolderField";
 import { KitPicker } from "./KitPicker";
 import { KitCheck, kitLines } from "./SandboxKits";
 import { api, message } from "./sandbox-api";
-import { Ask, PageHead, remember, useKept, useList } from "./sandbox-ui";
+import { Ask, remember, useKept, useList } from "./sandbox-ui";
 
 const agents = [
   ["claude-code", "Claude Code", "Anthropic, CLI agent"],
@@ -404,44 +404,38 @@ export function SandboxWizard({
     <Review key="review" wizard={wizard} set={set} onCreated={finish} onSecrets={onSecrets} />,
   ];
   return (
-    <>
-      <PageHead title="New sandbox">
-        The agent only sees the project folder you choose. Network access goes through the proxy and is limited to the
-        allowed domains.
-      </PageHead>
-      <form
-        ref={form}
-        className="sb-panel sb-wizard"
-        onSubmit={(e: FormEvent) => {
-          e.preventDefault();
-          if (step < 3) void go(step + 1);
-        }}
-      >
-        <ol className="sb-progress">
-          {steps.map((label, i) => (
-            <li key={label} data-done={i < step}>
-              <button type="button" aria-current={i === step ? "step" : undefined} disabled={checking} onClick={() => void go(i)}>
-                <span>{i + 1}</span> {label}
-              </button>
-            </li>
-          ))}
-        </ol>
-        <div className="sb-form">{pages[step]}</div>
-        <footer>
-          <button type="button" disabled={step === 0} onClick={() => void go(step - 1)}>
-            Back
-          </button>
-          <button type="button" className="plain" onClick={finish}>
-            Cancel
-          </button>
-          <p role="alert">{error}</p>
-          {step < 3 && (
-            <button className="primary" disabled={checking}>
-              Next
+    <form
+      ref={form}
+      className="sb-panel sb-wizard"
+      onSubmit={(e: FormEvent) => {
+        e.preventDefault();
+        if (step < 3) void go(step + 1);
+      }}
+    >
+      <ol className="sb-progress">
+        {steps.map((label, i) => (
+          <li key={label} data-done={i < step}>
+            <button type="button" aria-current={i === step ? "step" : undefined} disabled={checking} onClick={() => void go(i)}>
+              <span>{i + 1}</span> {label}
             </button>
-          )}
-        </footer>
-      </form>
-    </>
+          </li>
+        ))}
+      </ol>
+      <div className="sb-form">{pages[step]}</div>
+      <footer>
+        <button type="button" disabled={step === 0} onClick={() => void go(step - 1)}>
+          Back
+        </button>
+        <button type="button" className="plain" onClick={finish}>
+          Cancel
+        </button>
+        <p role="alert">{error}</p>
+        {step < 3 && (
+          <button className="primary" disabled={checking}>
+            Next
+          </button>
+        )}
+      </footer>
+    </form>
   );
 }
