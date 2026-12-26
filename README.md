@@ -11,7 +11,10 @@ tool calls, failures and changed files, and replay the whole run as an animated 
 graph (Prompt → Agent → Tools / Subagents → Files). Live sessions update while the
 agent works.
 
-![Dashboard: Agent Flow with tests node, dashed read edges and Agent Health badges](docs/screenshots/01-hero.png)
+It also manages your local [Docker Sandboxes](#manage-docker-sandboxes-experimental): create one step by
+step, start and stop it, and control its secrets and network access.
+
+![Dashboard: navigation, session list and Agent Flow with tests node, dashed read edges and Agent Health badges](docs/screenshots/01-hero.png)
 
 <details>
 <summary><b>Agent Replay in action</b> (animated)</summary>
@@ -125,8 +128,8 @@ npx fetches the latest commit each time. The CLI notices that the sources change
 and builds the new version once (about 30 s); old builds in
 `~/.javamark-agent-dashboard/app/` are removed. If an older dashboard is still
 running on the port, the CLI says so and stops: quit the old one first (Ctrl+C in its
-terminal). The version, commit and build are printed at startup and shown under the
-title in the sidebar.
+terminal). The version, commit and build are printed at startup. The version is also in
+the footer; hover over it for the commit and build.
 
 If npx ever keeps an old copy, clear its cache and run again:
 `rm -rf ~/.npm/_npx && npx github:mgoericke/javamark-agent-dashboard`.
@@ -255,6 +258,87 @@ remembered per browser.
 The sessions sidebar lists every session with project, date, tokens, tool calls,
 duration, failed calls and a LIVE badge; `J` / `K` switch sessions.
 
+## Navigation and settings
+
+The bar on the left switches between the areas. **☰** shows or hides the labels.
+
+- **Sessions:** everything described above. Your session and its filters stay as they are while you look at
+  another area.
+- **Sandboxes:** manage Docker Sandboxes, see below.
+- **Agent Router:** shows whether OpenCode and the Agent Router are installed. You configure the router in its own tool.
+- **Help & FAQ:** short answers with a search.
+- **Settings:** light or dark mode, navigation with or without labels, session list on or off. The dashboard
+  starts in dark mode and remembers your choices in this browser. Settings also lists which optional
+  tools it found on your computer.
+
+The buttons at the bottom of the bar switch light mode and the session list directly.
+
+## Manage Docker Sandboxes (experimental)
+
+Open **Sandboxes** in the left navigation to create, start, stop and remove local
+[Docker Sandboxes](https://docs.docker.com/ai/sandboxes/), and to manage their secrets and network access. You need `sbx` and a Docker login (`sbx login`).
+Set `SBX_BIN` if the dashboard doesn't find `sbx`. **These actions change your real sandboxes.** The
+dashboard calls `sbx` for this only while the panel is open.
+
+![Sandboxes: four sandboxes with agent, status and actions, two of them running](docs/screenshots/10-sandboxes.png)
+
+- A new sandbox gets one project folder below your home directory, your global sbx secrets and, if you
+  registered it, the filtered IntelliJ access `idea-safe`.
+- Only stopped sandboxes can be removed. The project folder stays, everything else in the sandbox is lost.
+- **Secrets:** add, replace or delete sbx secrets for all sandboxes or for one. The dashboard passes the value
+  to `sbx` and never shows or stores it. Secrets named `mcp:…` belong to sbx and can't be changed here.
+- **Domains:** allow or block a domain. This always applies to **all** sandboxes. sbx can only remove a whole
+  rule, so the panel names the other domains that would go too and asks first.
+- **Network log:** see which hosts the sandboxes tried to reach, and allow a blocked one from there.
+- **New sandbox** offers two ways. *Step by step* asks for project, agent, starting point and kits, then shows
+  the resulting `sbxenv.yaml`. Create the sandbox right away or save the file. Ports, limits, environment
+  variables, commands on this computer and changes to the text only work through the file.
+  *Your own sbxenv.yaml* lets you type, paste, load an example or open the file of a project, and shows what
+  sbx would set up. The file can run commands on your computer, so the dashboard never applies it. You copy
+  the command and confirm sbx's plan in your terminal.
+- **Kits:** pick the kits of [Agent Sandbox](https://github.com/mgoericke/javamark-agent-sandbox/tree/main/kits)
+  from a list or enter any other kit, check what a kit does, and set which sources sbx accepts. sbx loads the
+  listed kits from GitHub. The settings apply to every new sandbox.
+- Use Chrome, Edge, Firefox or Safari on the same computer and under the same user account. Other
+  programs are refused. Don't forward or proxy the dashboard port. Linux needs `lsof`.
+
+![New sandbox, step 3 of 4: choosing kits such as Node.js, Undo and Quality gate](docs/screenshots/11-new-sandbox.png)
+
+The Overview loads the install button for the IntelliJ plugin from plugins.jetbrains.com in a separate frame.
+It has no access to the dashboard. JetBrains sees that request, like any visit to its site.
+
+GitHub and GitLab as a source and the IDE access settings stay in the standalone
+[Agent Sandbox](https://github.com/mgoericke/javamark-agent-sandbox) tool. The sbx code in
+[`src/lib/agent-sandbox`](src/lib/agent-sandbox/NOTICE.md) is copied from there (Apache-2.0).
+
+## Follow Claude Code in Docker Sandboxes (experimental)
+
+Start the dashboard with `--auto-sandboxes` to include **all running Claude sandboxes**, including ones
+started later:
+
+```bash
+npx github:mgoericke/javamark-agent-dashboard --auto-sandboxes
+```
+
+For a fixed list, use `--sandbox shop-dev --sandbox another-box` instead. From a checkout, both work with
+`node bin/cli.mjs`. Use the names of running Claude sandboxes from `sbx ls`. Host Claude Code,
+Codex and OpenCode sessions remain available. The sidebar labels each sandbox by name.
+Use **Environment** to choose all sessions, Host or one sandbox, then narrow by
+project. Share a filtered view with `?env=host` or `?env=sbx:shop-dev`.
+Without either option, the dashboard reads no sessions from sandboxes.
+
+Only select trusted sandboxes. The CLI checks the running state before using
+`sbx exec` to read main Claude JSONL transcripts every three seconds. No mount,
+agent plugin or extra port is required. The dashboard keeps unmasked temporary
+copies in a private folder and deletes them when it stops (Ctrl+C or closing the
+terminal). A forced kill can leave files behind.
+Sandbox summaries are excluded from the persistent index. If a sandbox goes
+offline, the last snapshot remains visible and the CLI warns you.
+
+Per sandbox the first version scans the 100 newest main transcripts, up to 32 MiB
+per file and 128 MiB total. Separate subagent files, live hooks, Codex
+sessions and OpenCode databases inside sandboxes are not imported.
+
 ## Keyboard
 
 | Key | Action |
@@ -281,6 +365,9 @@ npx github:mgoericke/javamark-agent-dashboard --port 4000 --no-open
 | `--port`, `PORT` | `3737` | Port on 127.0.0.1 |
 | `--no-open` | | Don't open the browser |
 | `--rebuild` | | Rebuild the app before starting |
+| `--auto-sandboxes` | off | Follow the Claude Code sessions in [all running Claude sandboxes](#follow-claude-code-in-docker-sandboxes-experimental) |
+| `--sandbox <name>` | | Follow only this running Claude sandbox; repeat it for more |
+| `SBX_BIN` | `sbx` on the PATH | Where the **Sandboxes** area finds `sbx` |
 | `AGENT_DASHBOARD_HOME` | `~/.javamark-agent-dashboard` | Where live hook events are stored (SQLite) |
 | `CLAUDE_PROJECTS_DIR` | `~/.claude/projects` | Where Claude Code transcripts are read from |
 | `AGENT_DASHBOARD_URL` | `http://127.0.0.1:3737/api/events` | Hook target, if the dashboard runs on another port |
@@ -367,7 +454,8 @@ that still exist there.
   ([plaintext storage](https://code.claude.com/docs/en/claude-directory#plaintext-storage)).
 - Transcripts and hook payloads contain your prompts, tool inputs and outputs
   (file contents, command output). They never leave your machine: the server binds to
-  127.0.0.1 and makes no outbound requests. Next.js telemetry is disabled by the CLI.
+  127.0.0.1 and makes no outbound requests of its own. If you use **Sandboxes**, `sbx` does, and your
+  browser loads the IntelliJ button from JetBrains. Next.js telemetry is disabled by the CLI.
 - Hook events and the session summaries shown in the sidebar (title, counts, changed
   file names) are stored in `~/.javamark-agent-dashboard/events.db`. Delete the folder
   to wipe them.
@@ -448,63 +536,6 @@ time (a coupon feature with a red and a green test run and a subagent, and a bui
 that runs into a possible loop) and starts over a little after they finish, so Agent
 Live and Agent Pulse have something to show. `node scripts/demo-live.mjs <dir> --speed 4`
 plays them faster.
-
-## Manage Docker Sandboxes (experimental)
-
-Open **Sandboxes** in the left navigation to create, start, stop and remove local
-[Docker Sandboxes](https://docs.docker.com/ai/sandboxes/), and to manage their secrets and network access. You need `sbx` and a Docker login (`sbx login`).
-Set `SBX_BIN` if the dashboard doesn't find `sbx`. **These actions change your real sandboxes.** The
-dashboard calls `sbx` for this only while the panel is open.
-
-- A new sandbox gets one project folder below your home directory, your global sbx secrets and, if you
-  registered it, the filtered IntelliJ access `idea-safe`.
-- Only stopped sandboxes can be removed. The project folder stays, everything else in the sandbox is lost.
-- **Secrets:** add, replace or delete sbx secrets for all sandboxes or for one. The dashboard passes the value
-  to `sbx` and never shows or stores it. Secrets named `mcp:…` belong to sbx and can't be changed here.
-- **Domains:** allow or block a domain. This always applies to **all** sandboxes. sbx can only remove a whole
-  rule, so the panel names the other domains that would go too and asks first.
-- **Network log:** see which hosts the sandboxes tried to reach, and allow a blocked one from there.
-- **New sandbox** offers two ways. *Step by step* asks for project, agent, starting point and kits, then shows
-  the resulting `sbxenv.yaml`. Create the sandbox right away or save the file. Ports, limits, environment
-  variables, commands on this computer and changes to the text only work through the file.
-  *Your own sbxenv.yaml* lets you type, paste, load an example or open the file of a project, and shows what
-  sbx would set up. The file can run commands on your computer, so the dashboard never applies it. You copy
-  the command and confirm sbx's plan in your terminal.
-- **Kits:** pick the kits of [Agent Sandbox](https://github.com/mgoericke/javamark-agent-sandbox/tree/main/kits)
-  from a list or enter any other kit, check what a kit does, and set which sources sbx accepts. sbx loads the
-  listed kits from GitHub. The settings apply to every new sandbox.
-
-The Overview loads the install button for the IntelliJ plugin from plugins.jetbrains.com in a separate frame.
-It has no access to the dashboard. JetBrains sees that request, like any visit to its site.
-- Use Chrome, Edge, Firefox or Safari on the same computer and under the same user account. Other
-  programs are refused. Don't forward or proxy the dashboard port. Linux needs `lsof`.
-
-GitHub and GitLab as a source and the IDE access settings stay in the standalone
-[Agent Sandbox](https://github.com/mgoericke/javamark-agent-sandbox) tool. The sbx code in
-[`src/lib/agent-sandbox`](src/lib/agent-sandbox/NOTICE.md) is copied from there (Apache-2.0).
-
-## Follow Claude Code in Docker Sandboxes (experimental)
-
-Run `node bin/cli.mjs --auto-sandboxes` from the checkout to include **all running
-Claude sandboxes**, including ones started later. For a fixed allowlist instead,
-run `node bin/cli.mjs --sandbox shop-dev --sandbox another-box`.
-Use the names of running Claude sandboxes from `sbx ls`. Host Claude Code,
-Codex and OpenCode sessions remain available. The sidebar labels each sandbox by name.
-Use **Environment** to choose all sessions, Host or one sandbox, then narrow by
-project. Share a filtered view with `?env=host` or `?env=sbx:shop-dev`.
-Without either flag, the dashboard never calls sbx.
-
-Only select trusted sandboxes. The CLI checks the running state before using
-`sbx exec` to read main Claude JSONL transcripts every three seconds. No mount,
-agent plugin or extra port is required. The dashboard keeps unmasked temporary
-copies in a private folder and deletes them when it stops (Ctrl+C or closing the
-terminal). A forced kill can leave files behind.
-Sandbox summaries are excluded from the persistent index. If a sandbox goes
-offline, the last snapshot remains visible and the CLI warns you.
-
-Per sandbox the first version scans the 100 newest main transcripts, up to 32 MiB
-per file and 128 MiB total. Separate subagent files, live hooks, Codex
-sessions and OpenCode databases inside sandboxes are not imported.
 
 ## License
 
