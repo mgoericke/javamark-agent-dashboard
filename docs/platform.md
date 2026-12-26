@@ -57,4 +57,6 @@ The Sandboxes panel lists, creates, starts, stops and removes local sandboxes. T
 - src/lib/sandbox-access.ts covers secrets, allowed domains and the network log. Secret values only travel from the form to sbx; responses carry the hint sbx reports. It refuses secrets named `mcp:…`, because sbx manages them for MCP servers such as the IntelliJ access.
 - sbx can only remove a whole network rule. Each domain therefore lists the others in its rule, and removal is refused with 409 unless the request names all of them. Domain notes live in memory, because sbx has no field for them.
 
+The area's styles are in src/components/sandboxes.css, all below `.sandbox-area`, so they can't change sessions or other panels.
+
 Next steps: kits and sbxenv.yaml.

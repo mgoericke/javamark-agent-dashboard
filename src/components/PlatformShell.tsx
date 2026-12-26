@@ -9,7 +9,6 @@ import {
 } from "react";
 
 import { SandboxPanel } from "./SandboxPanel";
-import { SandboxSessions } from "./SandboxSessions";
 import { IntegrationStatus } from "./Integrations";
 import { useRouter } from "next/navigation";
 
@@ -268,7 +267,10 @@ export function PlatformShell({
             {children}
           </div>
         </Activity>
-        {panel !== "Sessions" && (
+        {panel === "Sandboxes" && (
+          <SandboxPanel onSessions={() => setPanel("Sessions")} />
+        )}
+        {panel !== "Sessions" && panel !== "Sandboxes" && (
           <main
             key={panel}
             className="platform-panel min-h-0 flex-1 overflow-auto"
@@ -296,24 +298,7 @@ export function PlatformShell({
                   <p>Changes apply to this browser only.</p>
                 </>
               )}
-              {panel === "Sandboxes" && (
-                <SandboxPanel>
-                  <SandboxSessions onSessions={() => setPanel("Sessions")} />
-                  <IntegrationStatus panel={panel} />
-                  <h2>More sandbox tools</h2>
-                  <p>
-                    Kits, environment files and IDE access are available in the
-                    standalone tool.
-                  </p>
-                  <External href={repository + "sandbox"}>
-                    Agent Sandbox ↗
-                  </External>
-                  <External href="https://plugins.jetbrains.com/plugin/37593-agent-sandbox">
-                    IntelliJ Plugin ↗
-                  </External>
-                </SandboxPanel>
-              )}
-              {panel !== "Help & FAQ" && panel !== "Sandboxes" && (
+              {panel !== "Help & FAQ" && (
                 <IntegrationStatus panel={panel} />
               )}
               {panel === "Agent Router" && (
