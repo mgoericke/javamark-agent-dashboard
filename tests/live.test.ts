@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { subscribe, type BusMessage } from "@/lib/live/bus";
 import { clearLiveEvents, ingestHook, liveActivity, liveEvents } from "@/lib/live/store";
 
@@ -51,4 +51,18 @@ describe("live hook events", () => {
     off();
     expect(got).toEqual([expect.objectContaining({ type: "live", event: expect.objectContaining({ sessionId: "c" }) })]);
   });
+});
+
+it("announces the first rollout when the dashboard started with no sessions", async () => {
+  vi.useFakeTimers();
+  const got: BusMessage[] = [];
+  const poll = vi.fn().mockResolvedValueOnce(new Map()).mockResolvedValue(new Map([["codex-demo", "1:123"]]));
+  const off = subscribe((m) => got.push(m), poll);
+  try {
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(got).toEqual([{ type: "session-updated", sessionId: "codex-demo" }]);
+  } finally {
+    off();
+    vi.useRealTimers();
+  }
 });

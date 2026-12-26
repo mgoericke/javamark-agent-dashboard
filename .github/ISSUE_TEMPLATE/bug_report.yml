@@ -1,0 +1,45 @@
+name: Bug report
+description: Something in the dashboard is broken or looks wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what did you see instead? Screenshots help.
+    validations:
+      required: true
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Agent
+      options:
+        - Claude Code
+        - OpenCode
+        - Both
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Dashboard version
+      description: Shown at the top left of the sidebar, for example v0.12.6.
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: OS, Node.js and agent version
+      placeholder: macOS 15, Node 22.13, Claude Code 2.1.0
+  - type: dropdown
+    id: plugin
+    attributes:
+      label: Is the Claude Code plugin installed?
+      options:
+        - "Yes"
+        - "No"
+        - Not sure
+  - type: markdown
+    attributes:
+      value: |
+        Please don't paste whole transcripts. They can contain code, paths and secrets from your machine.

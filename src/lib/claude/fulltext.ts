@@ -12,10 +12,11 @@ import { readLines } from "./lines";
 import { stripSystemReminders, toolResultText } from "./parser";
 import { isValidSessionId, transcriptFile } from "./store";
 import { getOpenCodeSession, isOpenCodeSessionId } from "../opencode/store";
-import type { SessionEvent } from "../schema";
+import { codexSessionsDir, isCodexSessionId } from "../codex/store";
+import { codexText } from "../codex/fulltext";
+import { fieldOf, FULLTEXT_FIELDS, type FullTextField } from "../fulltext-ref";
 
-export const FULLTEXT_FIELDS = ["output", "input", "text", "prompt"] as const;
-export type FullTextField = (typeof FULLTEXT_FIELDS)[number];
+export { FULLTEXT_FIELDS, type FullTextField };
 
 export interface FullTextRequest {
   sessionId: string;
@@ -133,11 +134,15 @@ const recent = new Map<string, string>();
 const RECENT_CHARS = 8 * 1024 * 1024;
 
 export async function loadFullText(req: FullTextRequest): Promise<FullTextResult> {
-  const key = `${req.sessionId}|${req.agentId ?? ""}|${req.eventId}|${req.field}`;
+  // Codex event IDs are byte offsets, only meaningful within the selected rollout.
+  const codex = isCodexSessionId(req.sessionId);
+  const dir = codex ? codexSessionsDir() : "";
+  if (dir === undefined) return { status: "not_found" };
+  const key = `${dir}|${req.sessionId}|${req.agentId ?? ""}|${req.eventId}|${req.field}`;
   const hit = recent.get(key);
   if (hit !== undefined) return { status: "ok", text: hit };
-  if (isOpenCodeSessionId(req.sessionId)) {
-    const r = await openCodeText(req);
+  if (isOpenCodeSessionId(req.sessionId) || codex) {
+    const r = codex ? await codexText(req) : await openCodeText(req);
     if (r.status === "ok") remember(key, r.text);
     return r;
   }
@@ -161,13 +166,6 @@ async function openCodeText(req: FullTextRequest): Promise<FullTextResult> {
   const e = oc?.session.events.find((x) => x.id === req.eventId);
   const text = e && fieldOf(e, req.field);
   return text === undefined ? { status: "not_found" } : { status: "ok", text };
-}
-
-function fieldOf(e: SessionEvent, field: FullTextField): string | undefined {
-  if (field === "text") return "text" in e ? e.text : undefined;
-  if (field === "output") return e.kind === "tool_call" ? e.output : undefined;
-  if (field === "input") return e.kind === "tool_call" ? JSON.stringify(e.input, null, 2) : undefined;
-  return e.kind === "subagent" ? e.prompt : undefined;
 }
 
 function remember(key: string, text: string) {

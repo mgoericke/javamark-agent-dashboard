@@ -13,7 +13,18 @@ export interface ShellFileChange {
   operation: FileOperation;
 }
 
-export const SHELL_TOOLS = new Set(["Bash", "bash", "shell"]);
+export const SHELL_TOOLS = new Set(["Bash", "bash", "shell", "exec_command", "shell_command", "local_shell"]);
+
+/** Codex logs a command string or an argv array, often wrapped in a shell. */
+export function shellCommand(input: unknown): string | undefined {
+  if (!input || typeof input !== "object") return;
+  const args = input as Record<string, unknown>;
+  const command = args.command ?? args.cmd;
+  if (typeof command === "string") return command;
+  if (Array.isArray(command) && command.every((s) => typeof s === "string")) {
+    return /^-l?c$/.test(command[1]) ? command[2] : command.join(" ");
+  }
+}
 
 const MAX_COMMAND = 200_000;
 /** Upper bound for evaluated commands, so nested loops cannot explode. */

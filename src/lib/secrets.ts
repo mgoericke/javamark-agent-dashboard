@@ -172,7 +172,7 @@ const memo = (g.__agentDashboardMasked ??= new WeakMap());
 
 const memoLists = new WeakMap<SessionEvent[], { events: SessionEvent[]; count: number }>();
 
-const TEXT_FIELDS = ["text", "output", "diff", "prompt", "description"] as const;
+const TEXT_FIELDS = ["text", "output", "diff", "prompt", "description", "path"] as const;
 
 /** Masks one event; returns the same object (count 0) when nothing was found. */
 export function maskEvent(e: SessionEvent): { event: SessionEvent; count: number } {
@@ -203,8 +203,11 @@ export function maskEvent(e: SessionEvent): { event: SessionEvent; count: number
 /** Masks a session title (from the first prompt) and other summary texts. */
 export function maskSummary<T extends SessionSummary>(s: T): T {
   if (!maskingEnabled()) return s;
-  const r = maskSecrets(s.title);
-  return r.count ? { ...s, title: r.text } : s;
+  const title = maskText(s.title);
+  const filesChanged = s.filesChanged.map(maskText);
+  return title !== s.title || filesChanged.some((file, i) => file !== s.filesChanged[i])
+    ? { ...s, title, filesChanged }
+    : s;
 }
 
 /** Masks a whole session; `summary.maskedSecrets` tells the UI how many values were hidden. */

@@ -1,7 +1,7 @@
 /**
  * Agent Health: test runs.
  *
- * Test runs are shell tool calls (Claude Code `Bash`, OpenCode `bash`/`shell`)
+ * Test runs are shell tool calls (Claude Code `Bash`, OpenCode `bash`/`shell`, Codex `exec_command`)
  * whose command runs a test suite. They get their own event type in the UI with
  * a red/green marker, and two checks build on them:
  *
@@ -11,11 +11,11 @@
  * - Test edited after a failure: a test run failed and the agent then changed a
  *   test file before running the tests again.
  *
- * Detection works on the shared event schema, so Claude Code and OpenCode
+ * Detection works on the shared event schema, so all agent
  * sessions are treated alike. Everything here is a heuristic.
  */
 import type { FileChangeEvent, SessionEvent, ToolCallEvent } from "./schema";
-import { SHELL_TOOLS } from "./shell-files";
+import { SHELL_TOOLS, shellCommand } from "./shell-files";
 
 /** "unknown": exit code 0, but no runner summary that says how the tests went. */
 export type TestStatus = "pass" | "fail" | "unknown" | "running";
@@ -58,7 +58,6 @@ export interface TestInsights {
   /** Last finished run of the main agent or any subagent. */
   last?: TestRun;
 }
-
 
 /** Runner patterns, matched against one command segment (env vars and wrappers stripped). */
 const RUNNERS: { re: RegExp; name: (m: RegExpMatchArray) => string }[] = [
@@ -194,16 +193,10 @@ export function parseTestOutput(output: string): Outcome {
   return {};
 }
 
-const commandOf = (input: unknown): string | undefined => {
-  if (!input || typeof input !== "object") return undefined;
-  const c = (input as Record<string, unknown>).command;
-  return typeof c === "string" ? c : undefined;
-};
-
 /** Classifies one tool call; undefined when it is not a test run. */
 export function classifyTestRun(e: ToolCallEvent, sessionStart = 0): TestRun | undefined {
   if (!SHELL_TOOLS.has(e.name)) return undefined;
-  const command = commandOf(e.input);
+  const command = shellCommand(e.input);
   if (!command) return undefined;
   const runner = detectTestCommand(command);
   if (!runner) return undefined;

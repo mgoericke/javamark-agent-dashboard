@@ -72,7 +72,7 @@ export function LiveUpdates({ throttleMs = 1500 }: { throttleMs?: number }) {
 export function LiveStatus({ state, lastUpdate }: { state: "connecting" | "open" | "error"; lastUpdate?: number }) {
   const color = state === "open" ? "bg-emerald-400" : state === "error" ? "bg-red-500" : "bg-amber-400";
   return (
-    <span className="flex items-center gap-1.5 text-[11px] text-zinc-400" title="Agent Live: connection to the dashboard server (transcripts, OpenCode database and Claude Code hooks)">
+    <span className="flex items-center gap-1.5 text-[11px] text-zinc-400" title="Agent Live: connection to the dashboard server (Claude Code and Codex transcripts, OpenCode database and Claude Code hooks)">
       <span className={`h-1.5 w-1.5 rounded-full ${color} ${state === "open" ? "motion-safe:animate-pulse" : ""}`} />
       {state === "open" ? "live" : state === "error" ? "disconnected" : "connecting…"}
       {lastUpdate && <span className="text-zinc-400">· updated {new Date(lastUpdate).toLocaleTimeString("en-GB")}</span>}

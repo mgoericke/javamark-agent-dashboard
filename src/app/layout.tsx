@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "javamark agent dashboard",
-  description: "What is my coding agent doing? Sessions, tokens, tools and replay for Claude Code.",
+  description: "What is my coding agent doing? Sessions, tokens, tools and replay for Claude Code, Codex and OpenCode.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
