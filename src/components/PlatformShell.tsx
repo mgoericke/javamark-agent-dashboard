@@ -312,9 +312,6 @@ export function PlatformShell({
                     project overrides and inspect provider quotas. Dashboard
                     integration is planned.
                   </p>
-                  <External href={repository + "router"}>
-                    Agent Router on GitHub ↗
-                  </External>
                 </>
               )}
             </section>
