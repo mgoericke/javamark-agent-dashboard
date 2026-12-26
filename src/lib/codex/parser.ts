@@ -141,7 +141,7 @@ function itemChanges(files: Obj, cwd: string | undefined, limit: number): Change
 }
 
 type Base = Pick<SessionEvent, "id" | "sessionId" | "timestamp" | "agentId" | "source">;
-type Pending = { call: ToolCallEvent; changes?: Change[]; sub?: SubagentEvent };
+type Pending = { call: ToolCallEvent; index: number; changes?: Change[]; sub?: SubagentEvent; subIndex?: number };
 
 export class CodexParser {
   approxBytes = 0;
@@ -222,7 +222,7 @@ export class CodexParser {
     const call = this.addCall(base, toolUseId, name, input);
     if (!call) return;
     if (typeof p.id === "string") this.toolIds.add(p.id);
-    const pending: Pending = { call };
+    const pending: Pending = { call, index: this.transcript.events.length - 1 };
     this.pending.set(toolUseId, pending);
     const args = obj(input);
     if (name === "apply_patch") {
@@ -238,6 +238,7 @@ export class CodexParser {
       const prompt = str(args.message) ?? blocks(args.items);
       if (prompt) sub.prompt = this.cap(sub, prompt);
       pending.sub = sub;
+      pending.subIndex = this.transcript.events.length;
       this.push(sub);
     }
   }
@@ -247,13 +248,19 @@ export class CodexParser {
     const pending = id && this.pending.get(id);
     if (!pending) return;
     this.pending.delete(id);
-    const { call, changes, sub } = pending;
+    const { changes, sub, subIndex } = pending;
+    // Older session snapshots and the secret masker reuse events by identity.
+    // Publish a new object for a result that arrived on a later poll.
+    const call = { ...pending.call };
+    this.transcript.events[pending.index] = call;
     const result = toolOutput(p);
     call.output = this.cap(call, result.text);
     call.completedAt = timestamp;
     call.durationMs = Math.max(0, Date.parse(timestamp) - Date.parse(call.timestamp));
     call.isError = result.failed;
-    if (sub) sub.childId = result.childId;
+    if (sub && subIndex !== undefined && result.childId) {
+      this.transcript.events[subIndex] = { ...sub, childId: result.childId };
+    }
     if (omittedBytes) {
       call.truncated = true;
       call.omittedField = "output";
@@ -317,7 +324,7 @@ export class CodexParser {
       ...this.base(timestamp, offset), kind: "tool_call", name, toolUseId: call_id, input: { note },
       truncated: true, omittedBytes: bytes, omittedField: "input",
     };
-    this.pending.set(call_id, { call });
+    this.pending.set(call_id, { call, index: this.transcript.events.length });
     this.push(call);
   }
 

@@ -4,6 +4,7 @@ import path from "node:path";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as openStream } from "@/app/api/stream/route";
+import { GET as getDetail } from "@/app/api/sessions/[id]/route";
 import { GET as getText } from "@/app/api/sessions/[id]/text/route";
 import { loadFullText } from "@/lib/claude/fulltext";
 import { sessionsFor } from "@/lib/claude/project-filter";
@@ -127,6 +128,35 @@ describe("Codex rollouts", () => {
     const { summary, events } = (await getSession(sessionId))!;
     expect(analyzeSession(events).tests.runs).toHaveLength(1);
     expect(totalTokens(summary.tokens)).toBe(135);
+  });
+
+  it("masks late command results and updates calls with masked inputs", async () => {
+    vi.stubEnv("AGENT_DASHBOARD_MASK_SECRETS", "1");
+    const marker = "sk-" + "a".repeat(32);
+    const detail = async () => {
+      const request = new Request("http://localhost/api/sessions/" + sessionId);
+      const response = await getDetail(request, { params: Promise.resolve({ id: sessionId }) });
+      expect(response.status).toBe(200);
+      return response.text();
+    };
+    writeFileSync(file, header + prompt + call(2, "a", "exec_command", { cmd: "cat settings" }) +
+      call(3, "b", "exec_command", { cmd: "echo " + marker }));
+    expect(await detail()).not.toContain(marker);
+    appendFileSync(file, result(4, "a", marker) + result(5, "b", "done"));
+    const body = await detail();
+    expect(body).not.toContain(marker);
+    expect(JSON.parse(body).events).toContainEqual(expect.objectContaining({ toolUseId: "b", output: "done" }));
+  });
+
+  it("masks a known token in a derived filename in detail, list and Pulse", async () => {
+    vi.stubEnv("AGENT_DASHBOARD_MASK_SECRETS", "1");
+    const marker = "sk-" + "a".repeat(32);
+    writeFileSync(file, header + prompt + call(2, "a", "exec_command", { cmd: "echo hello > " + marker + ".txt" }) +
+      result(3, "a", "Process exited with code 0"));
+    const s = (await getSession(sessionId))!;
+    expect.soft(JSON.stringify(s.events)).not.toContain(marker);
+    expect.soft(JSON.stringify(await listSessions())).not.toContain(marker);
+    expect.soft(JSON.stringify(pulseOf(s))).not.toContain(marker);
   });
 
   it("announces only matching new rollouts immediately after opening a project stream", async () => {
