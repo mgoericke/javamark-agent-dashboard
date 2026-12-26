@@ -5,7 +5,7 @@ import type { NetworkEvent } from "@/lib/agent-sandbox/backend/types";
 import type { DomainRow, SecretRow } from "@/lib/sandbox-access";
 import type { SandboxOverview } from "@/lib/sandbox-manager";
 import { api } from "./sandbox-api";
-import { AskRow, PageHead, Pill, useList } from "./sandbox-ui";
+import { AskRow, PageHead, Pill, remembered, useList } from "./sandbox-ui";
 
 function Problem({ children }: { children: string }) {
   return (
@@ -19,7 +19,11 @@ function Problem({ children }: { children: string }) {
 
 export function SandboxSecrets({ initialScope }: { initialScope: string }) {
   const { data, error, busy, change } = useList<SecretRow[]>("/secrets");
-  const [sandboxes, setSandboxes] = useState<string[]>(initialScope === "global" ? [] : [initialScope]);
+  const [sandboxes, setSandboxes] = useState<string[]>(
+    () =>
+      remembered<SandboxOverview>("/sandboxes")?.sandboxes.map((s) => s.name) ??
+      (initialScope === "global" ? [] : [initialScope]),
+  );
   const [name, setName] = useState("");
   const [scope, setScope] = useState(initialScope);
   const [saved, setSaved] = useState("");
@@ -66,7 +70,7 @@ export function SandboxSecrets({ initialScope }: { initialScope: string }) {
         {!data && !error && <p className="sb-empty" role="status">Asking sbx…</p>}
         {data && !data.length && <p className="sb-empty">No secrets yet. Add the first one below.</p>}
         {!!data?.length && (
-          <table>
+          <table className="sb-secrets">
             <thead>
               <tr>
                 <th scope="col">Name</th>
@@ -131,6 +135,7 @@ export function SandboxSecrets({ initialScope }: { initialScope: string }) {
           </table>
         )}
       </div>
+      {(data || error) && (
       <form className="sb-panel sb-form" onSubmit={submit} autoComplete="off">
         <h2>Add or replace a secret</h2>
         <div>
@@ -183,6 +188,7 @@ export function SandboxSecrets({ initialScope }: { initialScope: string }) {
           <span role="status">{saved}</span>
         </div>
       </form>
+      )}
     </>
   );
 }
@@ -221,7 +227,7 @@ export function SandboxDomains() {
         {!data && !error && <p className="sb-empty" role="status">Asking sbx…</p>}
         {data && !own.length && <p className="sb-empty">No domains of your own yet. Only the sbx defaults apply.</p>}
         {own.length > 0 && (
-          <table>
+          <table className="sb-domains">
             <thead>
               <tr>
                 <th scope="col">Domain</th>
@@ -337,7 +343,7 @@ export function SandboxNetworkLog() {
         {!data && !error && <p className="sb-empty" role="status">Asking sbx…</p>}
         {data && !rows.length && <p className="sb-empty">{blocked ? "Nothing was blocked." : "No requests yet."}</p>}
         {rows.length > 0 && (
-          <table>
+          <table className="sb-log">
             <thead>
               <tr>
                 <th scope="col">Last request</th>

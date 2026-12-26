@@ -57,7 +57,7 @@ const questions = [
   [
     "Sandboxes",
     "How do I use kits or an sbxenv.yaml?",
-    "Open Sandboxes, Kits to check a kit and to set which sources sbx accepts. You choose kits when you create a sandbox. Under Environment file you edit the sbxenv.yaml of a project and see what sbx would set up. The file can run commands on this computer, so you start it yourself in a terminal.",
+    "Open Sandboxes, Kits to check a kit and to set which sources sbx accepts. New sandbox guides you through project, kits and a review of the resulting file. Under Environment file you type, paste or load an example and see what sbx would set up. The file can run commands on this computer, so you start it yourself in a terminal.",
   ],
   [
     "Agent Router",

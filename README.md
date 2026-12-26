@@ -464,9 +464,13 @@ dashboard calls `sbx` for this only while the panel is open.
 - **Domains:** allow or block a domain. This always applies to **all** sandboxes. sbx can only remove a whole
   rule, so the panel names the other domains that would go too and asks first.
 - **Network log:** see which hosts the sandboxes tried to reach, and allow a blocked one from there.
-- **Kits:** check what a kit does, choose kits for a new sandbox, and set which sources sbx accepts.
-  These are sbx settings and apply to every new sandbox.
-- **Environment file:** edit a project's `sbxenv.yaml` and see what sbx would set up. The file can run
+- **New sandbox** is a wizard: project and agent, a starting point, kits, then a review with the resulting
+  `sbxenv.yaml`. Create the sandbox right away or save the file. Ports, limits, environment variables, commands
+  on this computer and changes to the text only work through the file.
+- **Kits:** pick the kits of [Agent Sandbox](https://github.com/mgoericke/javamark-agent-sandbox/tree/main/kits)
+  from a list or enter any other kit, check what a kit does, and set which sources sbx accepts. sbx loads the
+  listed kits from GitHub. The settings apply to every new sandbox.
+- **Environment file:** type, paste or load an example, save it as a project's `sbxenv.yaml` and see what sbx would set up. The file can run
   commands on your computer, so the dashboard never applies it. You copy the command and confirm sbx's plan in your terminal.
 
 The Overview loads the install button for the IntelliJ plugin from plugins.jetbrains.com in a separate frame.

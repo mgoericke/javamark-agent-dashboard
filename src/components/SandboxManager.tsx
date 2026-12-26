@@ -9,8 +9,7 @@ import type { SandboxOperation, SandboxOverview } from "@/lib/sandbox-manager";
 import { IntegrationStatus } from "./Integrations";
 import { SessionDiscovery, useSandboxSessions } from "./SandboxSessions";
 import { api, message } from "./sandbox-api";
-import { AskRow, Command, PageHead, Pill } from "./sandbox-ui";
-import { PluginWidget } from "./PluginWidget";
+import { AskRow, Command, PageHead, Pill, remember, remembered } from "./sandbox-ui";
 
 const agents = { "claude-code": "Claude Code", codex: "Codex", opencode: "OpenCode" };
 const working = { create: "Creating…", start: "Starting…", stop: "Stopping…", remove: "Removing…" };
@@ -113,26 +112,24 @@ function Row({
           >
             How to work with it
           </button>
-          {stopped ? (
-            <>
-              <button disabled={busy} aria-label={`Start ${name}`} onClick={() => run("/start")}>
-                Start
-              </button>
-              <button
-                className="quiet"
-                disabled={busy}
-                aria-label={`Remove ${name}`}
-                aria-expanded={open === "remove"}
-                onClick={() => setOpen(open === "remove" ? undefined : "remove")}
-              >
-                Remove
-              </button>
-            </>
-          ) : (
-            <button disabled={busy} aria-label={`Stop ${name}`} onClick={() => run("/stop")}>
-              Stop
-            </button>
-          )}
+          <button
+            className="sb-toggle"
+            disabled={busy}
+            aria-label={`${stopped ? "Start" : "Stop"} ${name}`}
+            onClick={() => run(stopped ? "/start" : "/stop")}
+          >
+            {stopped ? "Start" : "Stop"}
+          </button>
+          <button
+            className="quiet"
+            disabled={busy || !stopped}
+            title={stopped ? undefined : "Stop it first"}
+            aria-label={`Remove ${name}`}
+            aria-expanded={open === "remove"}
+            onClick={() => setOpen(open === "remove" ? undefined : "remove")}
+          >
+            Remove
+          </button>
         </td>
       </tr>
       {open === "guide" && <Guide sandbox={sandbox} onAddSecret={onAddSecret} />}
@@ -156,7 +153,7 @@ function Row({
 
 /** Hosts sbx blocked within the last hour. The log has one entry per host with the time of its last request. */
 function useBlockedHosts() {
-  const [count, setCount] = useState<number>();
+  const [count, setCount] = useState(() => remembered<number>("blocked"));
   useEffect(() => {
     let current = true;
     async function load() {
@@ -165,6 +162,8 @@ function useBlockedHosts() {
         const log = await api<NetworkEvent[]>("/network-log");
         const since = Date.now() - 3_600_000;
         const hosts = log.filter((e) => e.action === "blocked" && Date.parse(e.time) > since).map((e) => e.host);
+        remember("/network-log", log);
+        remember("blocked", new Set(hosts).size);
         if (current) setCount(new Set(hosts).size);
       } catch {
         if (current) setCount(undefined); // the sandbox list shows why sbx is unavailable
@@ -192,7 +191,7 @@ export function SandboxOverviewPage({
   onAddSecret: (sandbox: string) => void;
   onNetworkLog: () => void;
 }) {
-  const [data, setData] = useState<SandboxOverview>();
+  const [data, setData] = useState(() => remembered<SandboxOverview>("/sandboxes"));
   const [error, setError] = useState("");
   const latest = useRef(0);
 
@@ -201,6 +200,7 @@ export function SandboxOverviewPage({
     try {
       const next = await api<SandboxOverview>("/sandboxes");
       if (request !== latest.current) return;
+      remember("/sandboxes", next);
       setData(next);
       setError("");
     } catch (e) {
@@ -301,7 +301,7 @@ export function SandboxOverviewPage({
       )}
       {(ready || !data) && (
         <div className="sb-panel">
-          {!data && <p className="sb-empty" role="status">{error ? "No data from sbx yet." : "Asking sbx for your sandboxes…"}</p>}
+          {!data && <p className="sb-empty sb-waiting" role="status">{error ? "No data from sbx yet." : "Asking sbx for your sandboxes…"}</p>}
           {ready && !sandboxes.length && !creatingNow.length && (
             <p className="sb-empty">
               No sandboxes yet. A sandbox gives an agent its own isolated workspace.{" "}
@@ -356,21 +356,24 @@ export function SandboxOverviewPage({
           )}
         </div>
       )}
-      <SessionDiscovery snapshot={sessions} known={sandboxes.map((s) => s.name)} onSessions={onSessions} />
-      <PluginWidget />
-      <details className="sb-panel sb-details">
-        <summary>Host setup and more tools</summary>
-        <div className="platform-panel">
-          <IntegrationStatus panel="Sandboxes" />
-        </div>
-        <p>
-          GitHub and GitLab as a source and the IDE access settings are available in the standalone{" "}
-          <a href="https://github.com/mgoericke/javamark-agent-sandbox" target="_blank" rel="noopener noreferrer">
-            Agent Sandbox ↗
-          </a>{" "}
-          tool.
-        </p>
-      </details>
+      {(data || error) && (
+        <>
+          <SessionDiscovery snapshot={sessions} known={sandboxes.map((s) => s.name)} onSessions={onSessions} />
+          <details className="sb-panel sb-details">
+            <summary>Host setup and more tools</summary>
+            <div className="platform-panel">
+              <IntegrationStatus panel="Sandboxes" />
+            </div>
+            <p>
+              GitHub and GitLab as a source and the IDE access settings are available in the standalone{" "}
+              <a href="https://github.com/mgoericke/javamark-agent-sandbox" target="_blank" rel="noopener noreferrer">
+                Agent Sandbox ↗
+              </a>{" "}
+              tool.
+            </p>
+          </details>
+        </>
+      )}
     </>
   );
 }

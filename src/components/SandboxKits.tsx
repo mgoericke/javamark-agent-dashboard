@@ -2,6 +2,8 @@
 
 import { useState, type ReactNode } from "react";
 import type { KitInfo, KitSetting, KitSettingKey } from "@/lib/agent-sandbox/backend/types";
+import { CATALOG_SOURCE, catalogAllowed } from "@/lib/sandbox-catalog";
+import { KitCatalog } from "./KitPicker";
 import { api, message } from "./sandbox-api";
 import { Ask, PageHead, Pill, useList } from "./sandbox-ui";
 
@@ -14,7 +16,7 @@ export const kitLines = (value: string) =>
 type Result = { kit: string; wanted?: string } & ({ info: KitInfo } | { error: string });
 const kinds: Record<string, string> = { sandbox: "Agent kit", mixin: "Add-on kit" };
 
-/** Lets sbx read kits and shows what they would do. Nothing is installed. */
+/** Lets sbx load kits and shows what they would do. */
 export function KitCheck({ entries, submit }: { entries: { kit: string; wanted?: string }[]; submit?: boolean }) {
   const [results, setResults] = useState<Result[]>([]);
   const [busy, setBusy] = useState(false);
@@ -271,18 +273,55 @@ function Setting({
   );
 }
 
-export function SandboxKits() {
+export function SandboxKits({ onUse }: { onUse: (id: string) => void }) {
   const { data, error, busy, change } = useList<KitSetting[]>("/kit-settings");
   const [kit, setKit] = useState("");
+  const [asking, setAsking] = useState(false);
+  const sources = data?.find((s) => s.key === "kit.allowedSources")?.value;
   return (
     <>
       <PageHead title="Kits">
         Kits add tools to a sandbox or bring a whole agent. You choose them when you create a sandbox.
       </PageHead>
+      {error && (
+        <p className="sb-note" data-tone="bad" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="sb-panel">
+        <div className="sb-head">
+          <h2>Kits from Agent Sandbox</h2>
+          <p>sbx loads them from GitHub when you create a sandbox.</p>
+          {!catalogAllowed(data) && !asking && (
+            <p>
+              Your sbx settings don&apos;t allow this source yet.{" "}
+              <button type="button" className="link" onClick={() => setAsking(true)}>
+                Allow {CATALOG_SOURCE}
+              </button>
+            </p>
+          )}
+          {asking && (
+            <Ask
+              label="Allow the source"
+              confirm="Allow source"
+              busy={busy}
+              onConfirm={() =>
+                change("/kit-settings/kit.allowedSources", "PUT", { value: [...(sources as string[]), CATALOG_SOURCE] })
+              }
+              onClose={() => setAsking(false)}
+            >
+              Add <code>{CATALOG_SOURCE}</code> to the allowed sources of sbx? Your other sources stay.
+            </Ask>
+          )}
+        </div>
+        <KitCatalog onUse={onUse} />
+      </div>
       <div className="sb-panel sb-form">
         <div>
-          <label htmlFor="kit-check">Check a kit</label>
-          <small id="kit-check-hint">sbx downloads the kit&apos;s description and shows what it would do. Nothing is installed.</small>
+          <label htmlFor="kit-check">Check another kit</label>
+          <small id="kit-check-hint">
+            sbx loads the kit and shows what it would do. This can take a minute the first time. No sandbox is changed.
+          </small>
           <input
             id="kit-check"
             aria-describedby="kit-check-hint"
@@ -294,11 +333,6 @@ export function SandboxKits() {
         </div>
         <KitCheck submit entries={kitLines(kit).map((line) => ({ kit: line }))} />
       </div>
-      {error && (
-        <p className="sb-note" data-tone="bad" role="alert">
-          {error}
-        </p>
-      )}
       <div className="sb-panel">
         <div className="sb-head">
           <h2>Which kits sbx accepts</h2>

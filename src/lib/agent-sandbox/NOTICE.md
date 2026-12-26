@@ -4,7 +4,8 @@ Copyright 2026 Mark Göricke. Licensed under the Apache License, Version 2.0 (se
 
 The TypeScript files in this folder are copies of `web-ui/src/` in
 [javamark-agent-sandbox](https://github.com/mgoericke/javamark-agent-sandbox) at commit `9f132cf`.
-Only the header comment in each file and one `turbopackIgnore` comment in `kits.ts` were added. The rest of the dashboard is MIT licensed.
+Only the header comment in each file and one `turbopackIgnore` comment in `kits.ts` were added. `examples.ts` holds the files from `kits/examples/`
+unchanged. The rest of the dashboard is MIT licensed.
 
 javamark-agent-sandbox stays a standalone tool and does not depend on this copy. To update, copy the
 files again, keep these additions and change the commit above and in each header.

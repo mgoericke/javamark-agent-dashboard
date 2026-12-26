@@ -3,9 +3,27 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { api, message } from "./sandbox-api";
 
+/** The last answers, so a page that opens again starts complete instead of filling up. */
+const answers = new Map<string, unknown>();
+export const remembered = <T,>(path: string) => answers.get(path) as T | undefined;
+export const remember = (path: string, data: unknown) => void answers.set(path, data);
+/** State that survives a look at another page. In memory only, because it may contain secrets. */
+export function useKept<T>(key: string, initial: T) {
+  const [value, setValue] = useState(() => remembered<T>(key) ?? initial);
+  useEffect(() => remember(key, value), [key, value]);
+  return [value, setValue] as const;
+}
+
+/** Loads what the other pages will show. A failure shows up on the page itself. */
+export function preload(paths: string[]) {
+  for (const path of paths) {
+    if (!answers.has(path)) api(path).then((data) => answers.has(path) || remember(path, data), () => {});
+  }
+}
+
 /** Loads data from the sandbox API and reloads it after each change. */
 export function useList<T>(path: string) {
-  const [data, setData] = useState<T>();
+  const [data, setData] = useState(() => remembered<T>(path));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const latest = useRef(0);
@@ -14,6 +32,7 @@ export function useList<T>(path: string) {
     try {
       const next = await api<T>(path);
       if (request !== latest.current) return;
+      remember(path, next);
       setData(next);
       setError("");
     } catch (e) {

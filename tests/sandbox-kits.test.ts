@@ -1,9 +1,11 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import type { EnvStart, KitRef } from "../src/lib/agent-sandbox/backend/types";
 import { readEnvFile, writeEnvFile } from "../src/lib/agent-sandbox/kits";
+import { envExamples } from "../src/lib/agent-sandbox/examples";
+import { catalogAllowed, chosenKits, presetOf } from "../src/lib/sandbox-catalog";
 import { createSandboxKits, envCommands } from "../src/lib/sandbox-kits";
 
 const dir = mkdtempSync(join(homedir(), ".dashboard-kits-test-"));
@@ -27,14 +29,37 @@ const ready = (extra: object = {}): EnvStart => ({
   kits: [], folders: [], ports: [], options: [], hostCommands: [], ...extra,
 });
 
-it("proposes a file without writing it", async () => {
-  const proposal = await kits.envFile(dir);
-  expect(proposal).toMatchObject({ exists: false, dir, path: file });
-  expect(proposal.content).toContain(`name: "${basename(dir).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")}"`);
-  const draft = await kits.draftEnvFile({ name: "demo", agent: "codex", projectPath: dir, kits: ["ghcr.io/o/k:1 size=big"] });
-  expect(draft.content).toContain('agent: "codex"');
-  expect(draft.content).toContain('source: "ghcr.io/o/k:1"');
-  expect((await readEnvFile(dir)).exists).toBe(false);
+it("turns the settings of a new sandbox into a file", () => {
+  const { content } = kits.draftEnvFile({
+    name: "demo", agent: "codex", start: "gradle",
+    kits: ["ghcr.io/o/k:1 size=big", { source: "ghcr.io/o/gate:1", args: { check: "mvn -q verify" } }],
+  });
+  expect(content).toContain('agent: "codex"');
+  expect(content).toContain('"size": "big"');
+  expect(content).toContain('"check": "mvn -q verify"');
+  expect(content).toContain("  memory: 8g");
+  for (const args of [{ "a b": "x" }, { a: 1 }, { a: "x\ny" }]) {
+    expect(() => kits.draftEnvFile({ name: "demo", agent: "codex", kits: [{ source: "ghcr.io/o/k:1", args }] })).toThrow("arguments");
+  }
+});
+
+it("starts from every example without losing a kit", () => {
+  for (const { id, content } of envExamples) {
+    const { chosen, others, extra } = presetOf(id);
+    expect(Object.keys(chosen).length + others.length, id).toBe(content.match(/^  - (source: )?\S+\/\S+$/gm)!.length);
+    expect(content.endsWith(extra), id).toBe(true);
+    const draft = kits.draftEnvFile({ name: "demo", agent: "codex", start: id, kits: chosenKits(chosen, others) }).content;
+    for (const [value] of content.slice(0, content.length - extra.length).matchAll(/(?<=^      \w+: ).+$/gm)) expect(draft).toContain(value.replace(/"/g, ""));
+  }
+  expect(presetOf("gradle")).toMatchObject({ chosen: { java: { jdk: "25", gradle: "true" } }, fileOnly: ["ports", "sandboxOptions"] });
+  expect(presetOf("")).toEqual({ chosen: {}, others: [], extra: "", fileOnly: [] });
+});
+
+it("puts the offline kit last and knows if sbx accepts the source", () => {
+  const list = chosenKits({ offline: {}, java: {} }, ["ghcr.io/o/k:1"]).map((k) => (typeof k === "string" ? k : k.source.split("/").pop()));
+  expect(list).toEqual(["java", "ghcr.io/o/k:1", "offline"]);
+  const allowed = (value: unknown) => catalogAllowed([{ key: "kit.allowedSources", value, default: [], source: "", description: "" }]);
+  expect([["docker.io/"], ["github.com/"], ["*"], []].map(allowed)).toEqual([false, true, true, false]);
 });
 
 it("saves a file only if nobody changed it in the meantime", async () => {
@@ -45,15 +70,14 @@ it("saves a file only if nobody changed it in the meantime", async () => {
   expect(readFileSync(file, "utf8")).toBe("agent was here");
   await expect(kits.saveEnvFile({ dir, content: " ", previous: "agent was here" })).rejects.toThrow("empty");
   expect(await kits.saveEnvFile({ dir, content: "two", previous: "agent was here" })).toMatchObject({ exists: true, content: "two" });
-  await expect(kits.draftEnvFile({ name: "demo", agent: "codex", projectPath: dir })).rejects.toMatchObject({ status: 409 });
 });
 
 it("rejects unknown settings and agents, and options as a kit", async () => {
   await expect(kits.setSetting("telemetry", true)).rejects.toMatchObject({ status: 404 });
   await expect(kits.resetSetting("telemetry")).rejects.toMatchObject({ status: 404 });
   await expect(kits.inspect("--config=/x")).rejects.toThrow("Invalid kit source");
-  await expect(kits.draftEnvFile({ name: "demo", agent: "sh", projectPath: dir })).rejects.toThrow("Unknown agent");
-  await expect(kits.draftEnvFile({ name: "demo", agent: "codex", projectPath: dir, agentKit: "ghcr.io/o/a:1 x=1" })).rejects.toThrow("no place");
+  expect(() => kits.draftEnvFile({ name: "demo", agent: "sh" })).toThrow("Unknown agent");
+  expect(() => kits.draftEnvFile({ name: "demo", agent: "codex", agentKit: "ghcr.io/o/a:1 x=1" })).toThrow("no place");
   expect(backend.setKitSetting).not.toHaveBeenCalled();
   expect(backend.inspectKit).not.toHaveBeenCalled();
 });

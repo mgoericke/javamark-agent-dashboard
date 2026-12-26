@@ -9,7 +9,7 @@ const origin = "https://plugins.jetbrains.com";
  * JetBrains' install button. mp-widget.js would only add this frame, but with access to
  * the dashboard and its API. So the frame is embedded directly: its own origin keeps it out.
  */
-export function PluginWidget() {
+export function PluginWidget({ hidden }: { hidden: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [state, setState] = useState<"waiting" | "link" | "ide">("waiting");
   useEffect(() => {
@@ -23,7 +23,7 @@ export function PluginWidget() {
     return () => window.removeEventListener("message", receive);
   }, []);
   return (
-    <section className="sb-panel sb-plugin" aria-labelledby="sb-plugin-title">
+    <section className="sb-panel sb-plugin" hidden={hidden} aria-labelledby="sb-plugin-title">
       <div>
         <h2 id="sb-plugin-title">Agent Sandbox for IntelliJ</h2>
         <p>Start sandboxes from your IDE and give agents filtered access to it. The button is loaded from JetBrains.</p>

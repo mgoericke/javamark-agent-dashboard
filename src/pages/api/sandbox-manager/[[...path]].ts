@@ -87,7 +87,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       case "PUT env-file":
         return res.json(await kits.saveEnvFile(body));
       case "POST env-draft":
-        return res.json(await kits.draftEnvFile(body));
+        return res.json(kits.draftEnvFile(body));
       case "POST env-check":
         return res.json(await kits.checkEnvFile(body.dir));
     }

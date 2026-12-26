@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { sessionHref, ALL_PROJECTS } from "@/lib/projects";
 import type { SandboxStatus } from "@/lib/sandbox-status";
+import { remember, remembered } from "./sandbox-ui";
 
 /** Which sandboxes the dashboard follows, and how many sessions it has of each. */
 export function useSandboxSessions() {
-  const [snapshot, setSnapshot] = useState<SandboxStatus>();
+  const [snapshot, setSnapshot] = useState(() => remembered<SandboxStatus>("sessions"));
   useEffect(() => {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
@@ -51,6 +52,9 @@ export function useSandboxSessions() {
       clearTimeout(timer);
     };
   }, []);
+  useEffect(() => {
+    if (snapshot) remember("sessions", snapshot);
+  }, [snapshot]);
   return snapshot;
 }
 
