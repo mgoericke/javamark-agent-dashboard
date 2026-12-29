@@ -14,6 +14,28 @@ const graph = buildFlowGraph(session.events, "/tmp/demo");
 const node = (id: string) => graph.nodes.find((n) => n.id === id);
 
 describe("buildFlowGraph", () => {
+  it("skips failed spawns when a child's thread ID was never returned", () => {
+    const base = { source: "codex" as const, sessionId: "codex-main", timestamp: "2026-01-01T10:00:00Z" };
+    const spawn = (id: string, isError: boolean): SessionEvent[] => [
+      { ...base, kind: "tool_call", id, toolUseId: id, name: "spawn_agent", input: {}, isError },
+      { ...base, kind: "subagent", id: id + ":subagent", toolUseId: id, subagentType: id },
+    ];
+    const flow = buildFlowGraph([
+      ...spawn("reader", true),
+      ...spawn("tester", false),
+      { ...base, kind: "tool_call", id: "run", toolUseId: "run", name: "exec_command", input: { cmd: "pytest" }, agentId: "child" },
+    ]);
+    expect(flow.nodes.find((n) => n.label === "Tests")?.parent).toBe("subagent:tester");
+  });
+
+  it("keeps a spawn_agent call visible when there is no corresponding subagent", () => {
+    const tool: SessionEvent = {
+      source: "opencode", sessionId: "ses_example", kind: "tool_call", id: "tool", name: "spawn_agent",
+      toolUseId: "a", input: {}, output: "done", timestamp: "2026-01-01T10:00:00Z",
+    };
+    expect(buildFlowGraph([tool]).eventNodes?.[tool.id]).toBeDefined();
+  });
+
   it("creates prompt → agent nodes per turn", () => {
     expect(graph.nodes.filter((n) => n.kind === "prompt")).toHaveLength(2);
     expect(graph.edges.some((e) => e.source === "prompt:1" && e.target === "agent:1")).toBe(true);

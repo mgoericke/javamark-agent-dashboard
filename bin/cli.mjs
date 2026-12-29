@@ -163,6 +163,7 @@ const current = await running();
 if (current) {
   if (!auto && !sandboxes.length && current.build === sourceHash) {
     console.log(`▸ Dashboard ${buildLabel} already running at ${url}`);
+    console.warn("Reusing the running dashboard's settings. Restart it or use another --port to apply startup options such as --no-codex.");
     openBrowser(openUrl);
     process.exit(0);
   }

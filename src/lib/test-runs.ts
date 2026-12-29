@@ -14,7 +14,7 @@
  * Detection works on the shared event schema, so all agent
  * sessions are treated alike. Everything here is a heuristic.
  */
-import type { FileChangeEvent, SessionEvent, ToolCallEvent } from "./schema";
+import type { FileChangeEvent, SessionEvent, TestOutcome, ToolCallEvent } from "./schema";
 import { SHELL_TOOLS, shellCommand } from "./shell-files";
 
 /** "unknown": exit code 0, but no runner summary that says how the tests went. */
@@ -100,10 +100,16 @@ function stripPrefix(segment: string): string {
   }
 }
 
+/** A quoted value can contain both shell operators and words like "test".
+ * Keep its place in the argument list without matching anything inside it. */
+function shellSegments(command: string, statementsOnly = false): string[] {
+  const unquoted = command.replace(/\\.|'[^']*'?|"(?:[^"\\]|\\.)*"?/gs, "_");
+  return unquoted.split(statementsOnly ? /[;\n]/ : /&&|[;|\n]/);
+}
+
 /** Returns the runner name if the shell command runs tests. */
 export function detectTestCommand(command: string): string | undefined {
-  // Split on && || ; | and newlines; quoted strings stay attached to their segment well enough.
-  for (const segment of command.split(/&&|\|\||[;|\n]/)) {
+  for (const segment of shellSegments(command)) {
     const s = stripPrefix(segment);
     for (const r of RUNNERS) {
       const m = s.match(r.re);
@@ -115,26 +121,20 @@ export function detectTestCommand(command: string): string | undefined {
 
 /** True if another command runs after the last test run whatever its result, so the exit code is not the tests'. */
 function exitCodeIsFromLaterCommand(command: string): boolean {
-  const statements = command.split(/(?<!\\)[;\n]/).filter((s) => s.trim() && !/^\s*#/.test(s));
+  const statements = shellSegments(command, true).filter((s) => s.trim() && !/^\s*#/.test(s));
   const last = statements.findLastIndex((s) => detectTestCommand(s) !== undefined);
   return last >= 0 && last < statements.length - 1;
-}
-
-interface Outcome {
-  status?: "pass" | "fail";
-  passed?: number;
-  failed?: number;
 }
 
 const num = (s: string | undefined) => (s === undefined ? undefined : Number(s));
 
 /** Reads pass/fail and counts from common test runner summaries. */
-export function parseTestOutput(output: string): Outcome {
+export function parseTestOutput(output: string): TestOutcome {
   // Strip ANSI colors.
   const text = output.replace(/\u001b\[[0-9;]*m/g, "");
   let m: RegExpMatchArray | null;
   // vitest: "Tests  2 failed | 10 passed (12)"
-  if ((m = text.match(/^\s*Tests\s+(?:(\d+) failed)?(?:\s*\|\s*)?(?:(\d+) passed)?/m)) && (m[1] || m[2])) {
+  if ((m = text.match(/^[ \t]*Tests\s+(?:(\d+) failed)?(?:\s*\|\s*)?(?:(\d+) passed)?/m)) && (m[1] || m[2])) {
     const failed = num(m[1]) ?? 0;
     return { status: failed > 0 ? "fail" : "pass", failed, passed: num(m[2]) ?? 0 };
   }
@@ -151,11 +151,12 @@ export function parseTestOutput(output: string): Outcome {
     return { status: failed > 0 || cargo.some((c) => c[1] === "FAILED") ? "fail" : "pass", passed, failed };
   }
   // pytest: "==== 2 failed, 10 passed in 1.2s ====" / "5 passed in 0.3s"
-  const py = [...text.matchAll(/(?:=+ |^)(?:(\d+) failed)?[, ]*(?:(\d+) passed)?[^\n=]*?\bin [\d.]+s/gm)].filter((x) => x[1] || x[2]).at(-1);
-  if ((m = py ?? null)) {
-    const failed = num(m[1]) ?? 0;
-    const errors = Number(text.match(/(\d+) errors? in [\d.]+s/)?.[1] ?? 0);
-    return { status: failed + errors > 0 ? "fail" : "pass", failed: failed + errors, passed: num(m[2]) ?? 0 };
+  // Match just the last '=' before the counts to avoid rescanning long separators.
+  const py = text.match(/(?:^|= )[ \t]*\d+ (?:failed|passed|errors?)\b[^\r\n=]*?\bin [\d.]+s\b/gm)?.at(-1);
+  if (py) {
+    const failed = Number(py.match(/\b(\d+) failed\b/)?.[1] ?? 0) + Number(py.match(/\b(\d+) errors?\b/)?.[1] ?? 0);
+    const passed = Number(py.match(/\b(\d+) passed\b/)?.[1] ?? 0);
+    return { status: failed > 0 ? "fail" : "pass", failed, passed };
   }
   // Maven surefire summary: "Tests run: 10, Failures: 1, Errors: 0, Skipped: 0" (last one is the total)
   const surefire = [...text.matchAll(/Tests run: (\d+), Failures: (\d+), Errors: (\d+)/g)].at(-1);
@@ -165,7 +166,7 @@ export function parseTestOutput(output: string): Outcome {
     return { status: failed > 0 || build ? "fail" : "pass", failed, passed: Number(surefire[1]) - failed };
   }
   // Gradle: "10 tests completed, 2 failed"
-  if ((m = text.match(/(\d+) tests? completed, (\d+) failed/))) {
+  if ((m = text.match(/\b(\d+) tests? completed, (\d+) failed/))) {
     const failed = Number(m[2]);
     return { status: "fail", failed, passed: Number(m[1]) - failed };
   }
@@ -181,16 +182,44 @@ export function parseTestOutput(output: string): Outcome {
     return { status: failed > 0 ? "fail" : "pass", failed, passed: num(text.match(/^# pass (\d+)/m)?.[1]) };
   }
   // mocha / rspec / phpunit style
-  if ((m = text.match(/(\d+) (?:examples?|tests?), (\d+) failures?/))) {
+  if ((m = text.match(/\b(\d+) (?:examples?|tests?), (\d+) failures?/))) {
     const failed = Number(m[2]);
     return { status: failed > 0 ? "fail" : "pass", failed, passed: Number(m[1]) - failed };
   }
-  if ((m = text.match(/^\s*(\d+) passing\b/m))) {
-    const failed = Number(text.match(/^\s*(\d+) failing\b/m)?.[1] ?? 0);
+  if ((m = text.match(/^[ \t]*(\d+) passing\b/m))) {
+    const failed = Number(text.match(/^[ \t]*(\d+) failing\b/m)?.[1] ?? 0);
     return { status: failed > 0 ? "fail" : "pass", failed, passed: Number(m[1]) };
   }
+  if ((m = text.match(/^[ \t]*([1-9]\d*) failing\b/m))) return { status: "fail", failed: Number(m[1]) };
   if (/^FAILURES!$/m.test(text)) return { status: "fail" };
   return {};
+}
+
+/** Read long logs in bounded windows, keeping whole summary lines when possible. */
+export function testOutcome(runner: string, text: string, previous?: TestOutcome): TestOutcome | undefined {
+  const window = 32 * 1024;
+  for (let start = 0; start < text.length;) {
+    let part = text.slice(start, start + window);
+    if (part.length === window && start + window < text.length) {
+      const newline = part.lastIndexOf("\n");
+      if (newline >= 0) part = part.slice(0, newline + 1);
+    }
+    start += part.length;
+    const current = parseTestOutput(part);
+    if (!current.status) continue;
+    if (previous && runner === "cargo test") {
+      // Cargo emits separate totals for each suite.
+      previous = {
+        status: previous.status === "fail" ? "fail" : current.status,
+        passed: (previous.passed ?? 0) + (current.passed ?? 0),
+        failed: (previous.failed ?? 0) + (current.failed ?? 0),
+      };
+    } else if (previous?.status !== "fail" || current.status === "fail") {
+      // Mocha's passing and failing counts can arrive in separate polls.
+      previous = runner === "mocha" ? { ...previous, ...current } : current;
+    }
+  }
+  return previous;
 }
 
 /** Classifies one tool call; undefined when it is not a test run. */
@@ -210,7 +239,7 @@ export function classifyTestRun(e: ToolCallEvent, sessionStart = 0): TestRun | u
     at: Date.parse(e.timestamp) - sessionStart,
   };
   if (e.output === undefined) return run;
-  const parsed = parseTestOutput(e.output);
+  const parsed = e.testOutcome ?? parseTestOutput(e.output);
   // A non-zero exit code wins, unless the summary is green and the code comes from a
   // later command (`mvn verify; lsof -i :8080`). A summary can still turn an exit-0 run red
   // (e.g. `npm test | tail` hides the exit code). Exit 0 without a summary is unknown,

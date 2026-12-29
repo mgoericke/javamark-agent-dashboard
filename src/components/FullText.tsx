@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { FullTextField } from "@/lib/claude/fulltext";
+import { hasTruncationMarker } from "@/lib/fulltext-ref";
 import { Markdown } from "./Markdown";
 import type { SessionEvent } from "@/lib/schema";
 
@@ -58,7 +59,7 @@ export function FullText({
   const capped =
     Boolean(ev?.truncated) &&
     (cappedProp ??
-      (text.includes("more characters not loaded)") || (ev?.origin === "hook" && text.includes("… (truncated)"))));
+      (hasTruncationMarker(text) || (ev?.origin === "hook" && text.includes("… (truncated)"))));
 
   async function loadNext(length = CHUNK) {
     if (!source) return;

@@ -30,3 +30,14 @@ export function limits(): Limits {
 
 /** Text limit for the session list: just enough for titles. */
 export const SUMMARY_TEXT_CHARS = 400;
+
+/** Detach a retained slice from a potentially multi-megabyte transcript line. */
+export function copyText(text: string) {
+  return Buffer.from(text, "utf16le").toString("utf16le");
+}
+
+/** Display marker used by the timeline and inspector to offer full text. */
+export function shortenedText(text: string, limit: number, omitted = 0) {
+  const missing = (text.length + omitted - limit).toLocaleString("en-US");
+  return copyText(text.slice(0, limit)) + "\n… (" + missing + " more characters not loaded)";
+}

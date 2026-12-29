@@ -10,6 +10,7 @@ import { classifyTestRun, type TestStatus } from "./test-runs";
 import { projectName, toolName } from "./format";
 import { promptText } from "./prompt-text";
 import { ideReadPath } from "./claude/ide-tools";
+import { subagentCalls, subagentStarts } from "./subagent-names";
 
 export type FlowNodeKind = "prompt" | "agent" | "tool" | "subagent" | "file" | "turn";
 
@@ -61,7 +62,7 @@ export interface FlowGraph {
   eventNodes?: Record<string, string>;
 }
 
-const COL = { prompt: 0, agent: 300, tool: 600, subTool: 900, file: 1200 };
+const COL = { prompt: 0, agent: 300, tool: 600, file: 1200 };
 /** Smallest distance between two rows; taller nodes get more (see `rowOf`). */
 const ROW = 74;
 /** Node width in the UI (`w-56`). */
@@ -75,8 +76,6 @@ const rowOf = (n: FlowNode) => Math.max(ROW, nodeHeight(n) + 14);
 
 /** Shell calls that run tests are grouped into their own node. */
 export const TESTS_LABEL = "Tests";
-
-export const SUBAGENT_TOOLS = new Set(["Task", "Agent", "task", "subagent", "spawn_agent"]);
 
 /** Tools that read one file, and the input keys that name it (Claude Code and OpenCode). */
 const READ_TOOLS: Record<string, string[]> = {
@@ -162,6 +161,7 @@ export function layoutFlow(graph: FlowGraph, collapsed: ReadonlySet<number> = ne
 
   const out: FlowNode[] = [];
   const pos = new Map<string, FlowNode>();
+  let fileX = COL.file;
   let y = 0;
   for (const turn of [...byTurn.keys()].sort((a, b) => a - b)) {
     const sum = summaries.get(turn);
@@ -186,12 +186,14 @@ export function layoutFlow(graph: FlowGraph, collapsed: ReadonlySet<number> = ne
       return yy;
     };
     for (const n of byTurn.get(turn)!) {
-      const parentY = n.parent ? pos.get(n.parent)?.y ?? y : y;
+      const parent = n.parent ? pos.get(n.parent) : undefined;
+      const parentY = parent?.y ?? y;
       const x =
         n.kind === "prompt" ? COL.prompt
         : n.kind === "agent" ? COL.agent
-        : n.parent?.startsWith("subagent:") ? COL.subTool
+        : parent?.kind === "subagent" ? parent.x + 300
         : COL.tool;
+      fileX = Math.max(fileX, x + 300);
       const placed = { ...n, x, y: place(n, x, parentY) };
       out.push(placed);
       pos.set(placed.id, placed);
@@ -213,7 +215,7 @@ export function layoutFlow(graph: FlowGraph, collapsed: ReadonlySet<number> = ne
   for (const f of files) {
     const firstIn = [...edges.values()].filter((e) => e.target === f.id).sort((a, b) => a.appearAt - b.appearAt)[0];
     const desired = firstIn ? pos.get(firstIn.source)?.y ?? 0 : 0;
-    const placed = { ...f, x: COL.file, y: Math.max(desired, fileY) };
+    const placed = { ...f, x: fileX, y: Math.max(desired, fileY) };
     fileY = placed.y + ROW;
     out.push(placed);
   }
@@ -262,8 +264,8 @@ function buildFlow(events: SessionEvent[], cwd?: string) {
   let turn = -1;
   let agent: FlowNode | undefined;
   const toolNodeByCall = new Map<string, FlowNode>();
-  const subagentByAgentId = new Map<string, FlowNode>();
-  const unassignedSubagents: FlowNode[] = [];
+  const starts = subagentStarts(events);
+  const spawns = subagentCalls(events);
 
   /** Red/green marker data; a red run is not counted as a tool error, it has its own marker. */
   const addTestRun = (node: FlowNode, status: TestStatus, e: { completedAt?: string }, t: number) => {
@@ -282,94 +284,22 @@ function buildFlow(events: SessionEvent[], cwd?: string) {
 
   for (const e of events) {
     const t = Date.parse(e.timestamp) - start;
-    if (e.kind === "tool_call") callById.set(e.toolUseId, e);
-
-    if (!e.agentId) {
-      if (e.kind === "user_prompt") {
-        turn++;
-        const label = promptText(e.text).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) || "Prompt";
-        const prompt = addNode({ id: `prompt:${turn}`, kind: "prompt", label, appearAt: t, turn });
-        member(prompt.id, e);
-        agent = addNode({ id: `agent:${turn}`, kind: "agent", label: "Agent", appearAt: t, turn, parent: prompt.id });
-        addEdge(prompt.id, agent.id, t);
-        continue;
-      }
-      if (e.kind === "assistant_message") {
-        const a = ensureAgent(t);
-        a.hits.push(t);
-        member(a.id, e);
-        continue;
-      }
-      if (e.kind === "thinking" || e.kind === "token_usage") {
-        member(ensureAgent(t).id, e);
-        continue;
-      }
-      if (e.kind === "subagent") {
-        const a = ensureAgent(t);
-        const sub = addNode({
-          id: `subagent:${e.toolUseId}`,
-          kind: "subagent",
-          label: e.subagentType ?? "Subagent",
-          sublabel: e.description,
-          appearAt: t,
-          turn,
-          parent: a.id,
-        });
-        toolNodeByCall.set(e.toolUseId, sub);
-        member(sub.id, e);
-        const call = callById.get(e.toolUseId);
-        if (call) member(sub.id, call);
-        if (e.childId) subagentByAgentId.set(e.childId, sub);
-        else unassignedSubagents.push(sub);
-        addEdge(a.id, sub.id, t);
-        continue;
-      }
-      if (e.kind === "tool_call") {
-        if (SUBAGENT_TOOLS.has(e.name)) continue; // represented by the subagent node
-        const a = ensureAgent(t);
-        const test = classifyTestRun(e, start);
-        const id = `tool:${turn}:${test ? TESTS_LABEL : e.name}`;
-        const node = nodes.get(id) ?? addNode({ id, kind: "tool", ...toolLabel(test ? TESTS_LABEL : e.name), appearAt: t, turn, parent: a.id });
-        node.hits.push(t);
-        if (test) addTestRun(node, test.status, e, t);
-        else if (e.isError) node.errors++;
-        toolNodeByCall.set(e.toolUseId, node);
-        member(node.id, e);
-        addEdge(a.id, node.id, t);
-        addRead(node, e, t);
-        continue;
-      }
-    } else {
-      // Inside a subagent: attach to the earliest unassigned subagent node started before.
-      let sub = subagentByAgentId.get(e.agentId);
-      if (!sub) {
-        sub = unassignedSubagents.find((s) => s.appearAt <= t) ?? unassignedSubagents[0];
-        if (sub) {
-          unassignedSubagents.splice(unassignedSubagents.indexOf(sub), 1);
-          subagentByAgentId.set(e.agentId, sub);
-        }
-      }
-      if (sub && e.kind === "tool_call") {
-        const test = classifyTestRun(e, start);
-        const name = test ? TESTS_LABEL : e.name;
-        const id = `${sub.id}:tool:${name}`;
-        const node =
-          nodes.get(id) ?? addNode({ id, kind: "tool", ...toolLabel(name), appearAt: t, turn: sub.turn, parent: sub.id });
-        node.hits.push(t);
-        if (test) addTestRun(node, test.status, e, t);
-        else if (e.isError) node.errors++;
-        toolNodeByCall.set(e.toolUseId, node);
-        member(node.id, e);
-        addEdge(sub.id, node.id, t);
-        addRead(node, e, t);
-        continue;
-      }
-      if (sub && e.kind === "assistant_message") sub.hits.push(t);
-      if (sub && (e.kind === "assistant_message" || e.kind === "thinking" || e.kind === "token_usage" || e.kind === "user_prompt")) {
-        member(sub.id, e);
-      }
+    if (e.kind === "tool_call" && spawns.has(e.toolUseId)) {
+      callById.set(e.toolUseId, e);
+      continue;
     }
 
+    if (!e.agentId && e.kind === "user_prompt") {
+      turn++;
+      const label = promptText(e.text).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) || "Prompt";
+      const prompt = addNode({ id: `prompt:${turn}`, kind: "prompt", label, appearAt: t, turn });
+      member(prompt.id, e);
+      agent = addNode({ id: `agent:${turn}`, kind: "agent", label: "Agent", appearAt: t, turn, parent: prompt.id });
+      addEdge(prompt.id, agent.id, t);
+      continue;
+    }
+
+    if (e.kind === "system" || e.kind === "session_start") continue;
     if (e.kind === "file_change") {
       const from = toolNodeByCall.get(e.toolUseId);
       const node = fileNode(e.path, t);
@@ -377,7 +307,48 @@ function buildFlow(events: SessionEvent[], cwd?: string) {
       node.hits.push(t);
       member(node.id, e);
       if (from) addEdge(from.id, node.id, t);
+      continue;
     }
+
+    const spawn = e.agentId ? starts.get(e.agentId) : undefined;
+    const parent = spawn ? toolNodeByCall.get(spawn.toolUseId) : undefined;
+    if (e.agentId && !parent) continue;
+    const owner = parent ?? ensureAgent(t);
+    if (e.kind === "subagent") {
+      const sub = addNode({
+        id: `subagent:${e.toolUseId}`,
+        kind: "subagent",
+        label: e.subagentType ?? "Subagent",
+        sublabel: e.description,
+        appearAt: t,
+        turn: owner.turn,
+        parent: owner.id,
+      });
+      toolNodeByCall.set(e.toolUseId, sub);
+      member(sub.id, e);
+      const call = callById.get(e.toolUseId);
+      if (call) member(sub.id, call);
+      addEdge(owner.id, sub.id, t);
+      continue;
+    }
+    if (e.kind === "tool_call") {
+      const test = classifyTestRun(e, start);
+      const name = test ? TESTS_LABEL : e.name;
+      const id = parent ? `${parent.id}:tool:${name}` : `tool:${turn}:${name}`;
+      const node = nodes.get(id) ?? addNode({
+        id, kind: "tool", ...toolLabel(name), appearAt: t, turn: owner.turn, parent: owner.id,
+      });
+      node.hits.push(t);
+      if (test) addTestRun(node, test.status, e, t);
+      else if (e.isError) node.errors++;
+      toolNodeByCall.set(e.toolUseId, node);
+      member(node.id, e);
+      addEdge(owner.id, node.id, t);
+      addRead(node, e, t);
+      continue;
+    }
+    if (e.kind === "assistant_message") owner.hits.push(t);
+    member(owner.id, e);
   }
 
   for (const loop of detectLoops(events)) {

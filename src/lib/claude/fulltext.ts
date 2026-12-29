@@ -29,6 +29,7 @@ export interface FullTextRequest {
 
 export type FullTextResult =
   | { status: "ok"; text: string }
+  | { status: "stream"; chunks: AsyncIterable<string> }
   | { status: "oversized"; file: string; offset: number; bytes: number }
   | { status: "not_found" };
 
@@ -138,6 +139,8 @@ export async function loadFullText(req: FullTextRequest): Promise<FullTextResult
   const codex = isCodexSessionId(req.sessionId);
   const dir = codex ? codexSessionsDir() : "";
   if (dir === undefined) return { status: "not_found" };
+  // A later CommandExecution can replace the abbreviated output at the same event ID.
+  if (codex && req.field === "output") return codexText(req);
   const key = `${dir}|${req.sessionId}|${req.agentId ?? ""}|${req.eventId}|${req.field}`;
   const hit = recent.get(key);
   if (hit !== undefined) return { status: "ok", text: hit };

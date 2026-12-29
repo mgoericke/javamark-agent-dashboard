@@ -15,6 +15,7 @@
  * - `isMeta` user lines are injected context, not something the user typed.
  */
 import { detectIdleGaps, INTERRUPT_TEXT } from "../insights";
+import { shortenedText } from "../limits";
 import { promptText } from "../prompt-text";
 import {
   addUsage,
@@ -125,8 +126,12 @@ export interface ParseOptions {
   sessionId?: string;
   /** Marks every event as coming from this subagent. */
   agentId?: string;
+  /** Parent subagent of a nested rollout. */
+  parentAgentId?: string;
   /** Longest text kept per field (default 32 KB). */
   textLimit?: number;
+  /** Skip detail-only analysis when building the sidebar index. */
+  summaryOnly?: boolean;
   /** Line size limit used by the reader, only for messages. */
   maxLineBytes?: number;
 }
@@ -208,13 +213,21 @@ const DEFAULT_TEXT_LIMIT = 32 * 1024;
 
 /** Caps every string inside a tool input (e.g. the content of a Write). */
 export function capValue(v: unknown, max: number, hit: { cut: boolean }, depth = 0): unknown {
+  if (max === Infinity) return v;
   if (typeof v === "string") {
     if (v.length <= max) return v;
     hit.cut = true;
-    return `${v.slice(0, max)}\n… (${(v.length - max).toLocaleString("en-US")} more characters not loaded)`;
+    return shortenedText(v, max);
   }
   if (depth > 6 || v === null || typeof v !== "object") return v;
-  if (Array.isArray(v)) return v.slice(0, 500).map((x) => capValue(x, max, hit, depth + 1));
+  if (Array.isArray(v)) {
+    const preview = v.slice(0, 500).map((x) => capValue(x, max, hit, depth + 1));
+    if (v.length > preview.length) {
+      hit.cut = true;
+      preview.push(`… (${v.length - preview.length} more items not loaded)`);
+    }
+    return preview;
+  }
   const out: Record<string, unknown> = {};
   for (const [k, x] of Object.entries(v)) out[k] = capValue(x, max, hit, depth + 1);
   return out;
@@ -247,7 +260,7 @@ export class TranscriptParser {
     this.approxBytes += Math.min(s.length, this.textLimit) * 2;
     if (s.length <= this.textLimit) return s;
     e.truncated = true;
-    return `${s.slice(0, this.textLimit)}\n… (${(s.length - this.textLimit).toLocaleString("en-US")} more characters not loaded)`;
+    return shortenedText(s, this.textLimit);
   }
 
   private push(e: SessionEvent) {

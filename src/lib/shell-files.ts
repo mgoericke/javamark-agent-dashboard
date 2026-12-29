@@ -22,7 +22,11 @@ export function shellCommand(input: unknown): string | undefined {
   const command = args.command ?? args.cmd;
   if (typeof command === "string") return command;
   if (Array.isArray(command) && command.every((s) => typeof s === "string")) {
-    return /^-l?c$/.test(command[1]) ? command[2] : command.join(" ");
+    const shell = /(?:^|[\\/])(?:sh|bash|dash|zsh|ksh|fish|pwsh|powershell)(?:\.exe)?$/i.test(command[0]);
+    if (shell && /^-l?c$/.test(command[1])) return command[2];
+    // A literal argv entry can contain spaces or operators such as ">".
+    // Quote each word before feeding it to the shell heuristics.
+    return command.map((arg) => /^[\w@%+=:,./-]+$/.test(arg) ? arg : "'" + arg.replaceAll("'", "'\\''") + "'").join(" ");
   }
 }
 

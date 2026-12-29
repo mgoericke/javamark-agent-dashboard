@@ -8,8 +8,8 @@ import { preferGitShellChanges } from "../live/hooks";
 import type { ParsedSession, SessionActivity, SessionSummary } from "../schema";
 import { maskSession, maskSummary } from "../secrets";
 import { CodexParser } from "../codex/parser";
-import { isCodexSessionId, listCodexTranscripts, type CodexTranscript } from "../codex/store";
-import { readLines } from "./lines";
+import { findCodexTranscript, isCodexSessionId, listCodexTranscripts, type CodexTranscript } from "../codex/store";
+import { byteAt, readLines } from "./lines";
 import { getOpenCodeSession, isOpenCodeSessionId, listOpenCodeSessions, openCodeFingerprints } from "../opencode/store";
 import {
   assembleSession,
@@ -92,8 +92,9 @@ async function scan(root: string): Promise<ClaudeTranscript[]> {
   return out;
 }
 
-interface SubagentFile {
+export interface SubagentFile {
   agentId: string;
+  parentAgentId?: string;
   file: string;
   fingerprint: string;
 }
@@ -134,17 +135,6 @@ interface Tail {
   ino?: number;
 }
 
-async function byteAt(file: string, pos: number): Promise<number | undefined> {
-  const fh = await fs.open(/*turbopackIgnore: true*/ file, "r");
-  try {
-    const buf = Buffer.alloc(1);
-    const { bytesRead } = await fh.read(buf, 0, 1, pos);
-    return bytesRead ? buf[0] : undefined;
-  } finally {
-    await fh.close();
-  }
-}
-
 /** Brings `tail` up to the end of `file` (or starts a new one); never reads the file whole. */
 async function advance(file: string, tail: Tail | undefined, opts: ParseOptions & Pick<TranscriptFile, "source" | "sessionId">): Promise<Tail> {
   const st = await fs.stat(/*turbopackIgnore: true*/ file);
@@ -181,13 +171,17 @@ interface Tails {
   subs: Map<string, Tail>;
 }
 
-async function parseSession(t: TranscriptFile, subs: SubagentFile[], textLimit: number, prev?: Tails) {
-  const { maxLineBytes } = limits();
+async function parseSession(t: TranscriptFile, subs: SubagentFile[], mode: "summary" | "detail", prev?: Tails) {
+  const { maxLineBytes, maxTextChars } = limits();
+  const summaryOnly = mode === "summary";
+  const textLimit = summaryOnly ? SUMMARY_TEXT_CHARS : maxTextChars;
   const tails: Tails = { subs: new Map() };
-  const opts = { source: t.source, sessionId: t.sessionId, textLimit, maxLineBytes };
+  const opts = { source: t.source, sessionId: t.sessionId, textLimit, maxLineBytes, summaryOnly };
   tails.main = await advance(t.file, prev?.main, opts);
   for (const sub of subs) {
-    tails.subs.set(sub.agentId, await advance(sub.file, prev?.subs.get(sub.agentId), { ...opts, agentId: sub.agentId }));
+    tails.subs.set(sub.agentId, await advance(sub.file, prev?.subs.get(sub.agentId), {
+      ...opts, agentId: sub.agentId, parentAgentId: sub.parentAgentId,
+    }));
   }
   const session = assembleSession(
     t.sessionId,
@@ -242,7 +236,7 @@ function load(t: TranscriptFile): Promise<ParsedSession> {
       cache.set(t.file, hit);
       return hit.session;
     }
-    const { session, approxBytes, tails } = await parseSession(t, subs, limits().maxTextChars, hit?.tails);
+    const { session, approxBytes, tails } = await parseSession(t, subs, "detail", hit?.tails);
     cache.set(t.file, { key, session, bytes: approxBytes, tails });
     let total = 0;
     for (const v of cache.values()) total += v.bytes;
@@ -275,7 +269,7 @@ async function summaryOf(t: TranscriptFile): Promise<SessionSummary> {
     if (!summary && full) summary = (await load(t)).summary; // open session: continue its full parse
     if (!summary) {
       const prev = liteTails.get(t.file);
-      const { session, tails } = await parseSession(t, subs, SUMMARY_TEXT_CHARS, prev);
+      const { session, tails } = await parseSession(t, subs, "summary", prev);
       summary = { ...session.summary };
       delete summary.truncatedEvents; // only meaningful with the full text limit
       if (!t.sandbox) summaryIndex.put(t.file, key, JSON.stringify(summary));
@@ -371,7 +365,7 @@ export async function getSession(id: string): Promise<(ParsedSession & SessionAc
 async function getRawSession(id: string): Promise<(ParsedSession & SessionActivity) | undefined> {
   if (!isValidSessionId(id)) return undefined;
   if (isCodexSessionId(id)) {
-    const t = (await listCodexTranscripts()).find((f) => f.sessionId === id);
+    const t = await findCodexTranscript(id);
     if (t) return { ...(await load(t)), ...activity([t.mtimeMs]) };
   }
   if (isOpenCodeSessionId(id)) {

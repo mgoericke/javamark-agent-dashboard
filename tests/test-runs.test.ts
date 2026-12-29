@@ -9,7 +9,7 @@ const at = (s: number) => new Date(T0 + s * 1000).toISOString();
 const base = (id: string, s: number) => ({ id, sessionId: "s", timestamp: at(s), source: "claude-code" as const });
 const prompt = (id: string, s: number, text = "fix it"): SessionEvent => ({ ...base(id, s), kind: "user_prompt", text });
 const reply = (id: string, s: number, text: string): SessionEvent => ({ ...base(id, s), kind: "assistant_message", text });
-const bash = (id: string, s: number, command: string, output: string, isError = false, name = "Bash"): SessionEvent =>
+const bash = (id: string, s: number, command: string | string[], output: string, isError = false, name = "Bash"): SessionEvent =>
   ({ ...base(id, s), kind: "tool_call", toolUseId: id, name, input: { command }, output, isError, durationMs: 1000, completedAt: at(s + 1) }) as SessionEvent;
 const change = (id: string, s: number, path: string): SessionEvent => ({ ...base(id, s), kind: "file_change", toolUseId: id, path, operation: "edit" });
 
@@ -51,6 +51,11 @@ describe("detectTestCommand", () => {
 });
 
 describe("parseTestOutput", () => {
+  it("uses only the last pytest summary across long separator lines", () => {
+    const output = "1 failed, 1 error in 1.2s\n" + "=".repeat(20000) + "\n==== 5 passed in 0.3s ====";
+    expect(parseTestOutput(output)).toEqual({ status: "pass", failed: 0, passed: 5 });
+  });
+
   it("reads vitest, jest, pytest, maven, cargo and go summaries", () => {
     expect(parseTestOutput(RED)).toEqual({ status: "fail", failed: 2, passed: 10 });
     expect(parseTestOutput(GREEN)).toEqual({ status: "pass", failed: 0, passed: 12 });
@@ -85,6 +90,37 @@ describe("claimsTestsPass", () => {
 });
 
 describe("detectTestRuns", () => {
+  it("recognizes tests in PowerShell -c commands", () => {
+    const { runs } = detectTestRuns([
+      bash("pwsh", 1, ["pwsh", "-c", "npm test"], GREEN),
+      bash("powershell", 2, ["powershell.exe", "-c", "pytest -q"], "1 passed in 1.0s"),
+      bash("python", 3, ["python", "-c", "print('hello'); pytest()"], ""),
+    ]);
+    expect(runs.map((r) => r.runner)).toEqual(["npm test", "pytest"]);
+  });
+
+  it("only recognizes build goals that occupy a whole argument", () => {
+    const { runs } = detectTestRuns([
+      bash("compile", 1, ["mvn", "-Dmsg=run test now", "compile"], ""),
+      bash("tasks", 2, ["./gradlew", "-Pmsg=run build now", "tasks"], ""),
+      bash("help", 3, 'make MSG="run check now" help', ""),
+      bash("verify", 4, ["mvn", "-Dmsg=run test now", "verify"], ""),
+      bash("android", 5, './gradlew -Pmsg="run build now" :app:test', ""),
+    ]);
+    expect(runs.map((r) => r.eventId)).toEqual(["verify", "android"]);
+  });
+
+  it("only splits test commands at unquoted shell operators", () => {
+    const { runs } = detectTestRuns([
+      bash("literal", 1, ["echo", "run; pytest"], ""),
+      bash("quoted", 2, 'echo "text && npm test | jest"', ""),
+      bash("escaped", 3, "echo run\\; pytest", ""),
+      bash("shell", 4, ["bash", "-lc", "echo 'ignore; pytest' && npm test"], GREEN),
+      bash("filter", 5, ["pytest", "-k", "case; detail"], "1 passed in 1.0s", true),
+    ]);
+    expect(runs.map((r) => [r.runner, r.status])).toEqual([["npm test", "pass"], ["pytest", "fail"]]);
+  });
+
   it("does not blame the tests for a failing command after them", () => {
     const ok = "Tests run: 3, Failures: 0, Errors: 0\nBUILD SUCCESS";
     const status = (cmd: string, out: string) => detectTestRuns([bash("t", 1, cmd, out, true)]).runs[0].status;

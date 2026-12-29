@@ -159,8 +159,8 @@ describe("masking events and sessions", () => {
     expect(maskText(fake.github)).toBe(fake.github);
   });
 
-  it("masks streamed text even when a token is split across chunks", async () => {
-    const line = JSON.stringify({ content: `a ${fake.github} b\nAPI_KEY=abc123def456\n` });
+  it.each([1, 90000])("masks a token split between raw chunks after %i characters", async (length) => {
+    const line = JSON.stringify({ content: `${"a".repeat(length)} ${fake.github} b\nAPI_KEY=abc123def456\n` });
     const bytes = new TextEncoder().encode(line);
     const split = line.indexOf(fake.github) + 10;
     const input = new ReadableStream<Uint8Array>({
