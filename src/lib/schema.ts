@@ -44,6 +44,8 @@ interface BaseEvent {
   source: AgentSource;
   /** Set for events produced inside a subagent; undefined for the main agent. */
   agentId?: string;
+  /** For nested threads, the subagent that spawned this agent, when recorded. */
+  parentAgentId?: string;
   /** Where the event came from: the transcript file or a live hook (default: transcript). */
   origin?: "transcript" | "hook";
   /** Some text of this event was shortened to stay within the memory limits. */
@@ -73,6 +75,12 @@ export interface ThinkingEvent extends BaseEvent {
   text: string;
 }
 
+export interface TestOutcome {
+  status?: "pass" | "fail";
+  passed?: number;
+  failed?: number;
+}
+
 export interface ToolCallEvent extends BaseEvent {
   kind: "tool_call";
   toolUseId: string;
@@ -80,6 +88,8 @@ export interface ToolCallEvent extends BaseEvent {
   input: unknown;
   /** Text output of the tool; undefined while the call is still running. */
   output?: string;
+  /** Runner verdict from the complete output when the preview was shortened. */
+  testOutcome?: TestOutcome;
   isError?: boolean;
   /** Time between the tool request and its result. */
   durationMs?: number;

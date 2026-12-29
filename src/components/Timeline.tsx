@@ -216,7 +216,8 @@ export function Timeline({
     if (k) counts[k]++;
     if (e.kind === "tool_call" && e.isError) counts.errors++;
   }
-  const subagentName = subagentNames(visible);
+  // Token updates can be a child's first activity even though they have no row.
+  const subagentName = subagentNames(events);
   let turn = 0;
   return (
     <TimelineFilter counts={counts}>

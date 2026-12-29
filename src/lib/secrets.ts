@@ -12,6 +12,7 @@
  * and values of keys whose name says they are secret. They catch the obvious
  * cases, not every secret.
  */
+import { ReadableStream as NodeReadableStream } from "node:stream/web";
 import type { ParsedSession, SessionEvent, SessionSummary } from "./schema";
 
 /** What a masked value is replaced with (fixed length, so the length of the secret doesn't leak). */
@@ -22,11 +23,14 @@ export function maskingEnabled(): boolean {
   return !["0", "false", "off", "no"].includes(v);
 }
 
+const KEY_BEGIN = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/;
+const KEY_END = /-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/;
+
 /** Known token formats. `keep` = length of the non-secret prefix that stays visible (e.g. "ghp_"). */
 const TOKENS: { re: RegExp; keep: number | ((m: string) => number) }[] = [
   // Private key blocks (PEM, OpenSSH); a block cut off by a text limit is masked to the end.
   {
-    re: /-----BEGIN ((?:[A-Z0-9]+ )*)PRIVATE KEY( BLOCK)?-----[\s\S]*?(?:-----END ((?:[A-Z0-9]+ )*)PRIVATE KEY( BLOCK)?-----|$)/g,
+    re: new RegExp(String.raw`${KEY_BEGIN.source}[\s\S]*?(?:${KEY_END.source}|$)`, "g"),
     keep: (m) => m.indexOf("-----", 5) + 5,
   },
   { re: /\bsk-ant-[A-Za-z0-9_-]{20,}/g, keep: 7 }, // Anthropic
@@ -47,13 +51,13 @@ const TOKENS: { re: RegExp; keep: number | ((m: string) => number) }[] = [
 const SECRET_KEY =
   "[A-Za-z0-9_.-]*?(?:secret|token|password|passwd|passphrase|api[_-]?key|apikey|access[_-]?key|secret[_-]?key|private[_-]?key|client[_-]?secret|credentials?|auth[_-]?key|signing[_-]?key|encryption[_-]?key)";
 /** Ends a value: whitespace, quotes, and escaped line breaks inside JSON text. */
-const VALUE = String.raw`(?:(?!\\[nrt])[^\s"'\`])+`;
+const VALUE = String.raw`(?:(?!\\[nrt"])[^\s"'\`])+`;
 
 const SECRET_KEY_ONLY = new RegExp(`^${SECRET_KEY}$`, "i");
 
-/** `.env` style lines: `KEY=value` / `export KEY=value` at the start of a line. Every value counts. */
+/** Include added and removed diff lines, and the first line of JSON string values. */
 const ENV_LINE = new RegExp(
-  String.raw`(^|\n|\\n)([ \t]*(?:export[ \t]+)?${SECRET_KEY}[ \t]*=[ \t]*)(["']?)(${VALUE})`,
+  String.raw`(^|\n|\\n|")([+-]?[ \t]*(?:export[ \t]+)?${SECRET_KEY}[ \t]*=[ \t]*)(["']?)(${VALUE})`,
   "gi",
 );
 /** `key: "value"`, `"key": "value"`, `key = 'value'`: quoted values (code, JSON, YAML, TOML). */
@@ -172,7 +176,7 @@ const memo = (g.__agentDashboardMasked ??= new WeakMap());
 
 const memoLists = new WeakMap<SessionEvent[], { events: SessionEvent[]; count: number }>();
 
-const TEXT_FIELDS = ["text", "output", "diff", "prompt", "description", "path"] as const;
+const TEXT_FIELDS = ["text", "output", "diff", "prompt", "description", "subagentType", "path"] as const;
 
 /** Masks one event; returns the same object (count 0) when nothing was found. */
 export function maskEvent(e: SessionEvent): { event: SessionEvent; count: number } {
@@ -240,30 +244,77 @@ export function maskText(text: string): string {
   return maskingEnabled() ? maskSecrets(text).text : text;
 }
 
-/**
- * Masks a byte stream (raw transcript lines). Text is held back up to the last
- * separator so a token split across two chunks is still found.
- */
+const MAX_CARRY = 64 * 1024;
+const CONTINUATION = new RegExp("^" + VALUE);
+const CREDENTIALS = [...TOKENS.map(({ re }) => re), ENV_LINE, QUOTED, BARE, BEARER, URL_CREDS];
+
+/** Leave room on both sides to recognize credentials crossing the cut, even on a line without separators. */
+function maskBoundary(text: string) {
+  const line = text.lastIndexOf("\n") + 1;
+  if (text.length - line <= MAX_CARRY) return { cut: line, inValue: false };
+  let cut = text.length - MAX_CARRY / 2;
+  for (const re of CREDENTIALS) {
+    for (const match of text.matchAll(re)) {
+      if (match.index >= cut) break;
+      const end = match.index + match[0].length;
+      if (end <= cut) continue;
+      if (text.length - match.index <= MAX_CARRY) cut = match.index;
+      // The value itself exceeds the buffer. Mask it now and suppress any
+      // continuation up to the delimiter without retaining the whole secret.
+      else if (maskSecrets(match[0]).count) return { cut: end, inValue: end === text.length };
+    }
+  }
+  return { cut, inValue: false };
+}
+
+/** Polls can split a line anywhere. Mask complete lines together and keep a bounded suffix of long lines. */
+export async function* maskTextChunks(chunks: AsyncIterable<string>) {
+  if (!maskingEnabled()) return yield* chunks;
+  let carry = "";
+  let skipping = false;
+  // Keep the preceding character for word-boundary checks when a long line continues.
+  let previous = "";
+  const mask = (text: string) => maskSecrets(previous + text).text.slice(previous.length);
+  for await (const chunk of chunks) {
+    const text = carry + (skipping ? chunk.replace(CONTINUATION, "") : chunk);
+    if (!text) continue;
+    const boundary = maskBoundary(text);
+    skipping = boundary.inValue;
+    let cut = boundary.cut;
+    if (!cut) {
+      carry = text;
+      continue;
+    }
+    carry = text.slice(cut);
+    // For a private key spanning lines, retain just its opening marker until the end marker arrives.
+    const start = text.lastIndexOf("-----BEGIN ", cut - 1);
+    if (start >= 0) {
+      const block = text.slice(start, cut);
+      const begin = KEY_BEGIN.exec(block);
+      if (begin && !KEY_END.test(block)) {
+        carry = begin[0] + carry;
+        cut = start;
+      }
+    }
+    if (cut) {
+      yield mask(text.slice(0, cut));
+      previous = text[cut - 1];
+    }
+  }
+  if (carry) yield mask(carry);
+}
+
+export function textStream(chunks: AsyncIterable<string>) {
+  return (NodeReadableStream.from(chunks) as ReadableStream<string>).pipeThrough(new TextEncoderStream());
+}
+
+/** Raw transcript lines use the same masking boundaries as multi-poll output. */
 export function maskStream(input: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
   if (!maskingEnabled()) return input;
-  const decoder = new TextDecoder();
-  const encoder = new TextEncoder();
-  let carry = "";
-  const MAX_CARRY = 64 * 1024;
-  return input.pipeThrough(
-    new TransformStream<Uint8Array, Uint8Array>({
-      transform(chunk, controller) {
-        const text = carry + decoder.decode(chunk, { stream: true });
-        // Cut at the last separator (a quote or line break), unless that would hold back too much.
-        let cut = Math.max(text.lastIndexOf('"'), text.lastIndexOf("\n"));
-        if (cut < 0 || text.length - cut > MAX_CARRY) cut = text.length;
-        carry = text.slice(cut);
-        if (cut) controller.enqueue(encoder.encode(maskSecrets(text.slice(0, cut)).text));
-      },
-      flush(controller) {
-        const rest = carry + decoder.decode();
-        if (rest) controller.enqueue(encoder.encode(maskSecrets(rest).text));
-      },
-    }),
-  );
+  async function* decoded() {
+    const decoder = new TextDecoder();
+    for await (const bytes of input as NodeReadableStream<Uint8Array>) yield decoder.decode(bytes, { stream: true });
+    yield decoder.decode();
+  }
+  return textStream(maskTextChunks(decoded()));
 }

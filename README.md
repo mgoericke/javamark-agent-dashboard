@@ -50,6 +50,11 @@ Use `--codex-dir <dir>` or `CODEX_SESSIONS_DIR` to point directly at a sessions
 folder, or `--no-codex` to disable discovery. Only locally saved rollouts are
 available. Ephemeral runs and cloud sessions without a local rollout won't appear.
 
+Starting the same build again on the same port reuses the running dashboard's
+settings unless you pass `--sandbox` or `--auto-sandboxes`. Restart it or
+choose another port for options such as `--no-codex` or a different sessions
+directory to take effect.
+
 OpenCode sessions show up next to them, read-only from OpenCode's SQLite database
 (`~/.local/share/opencode/opencode*.db`, OpenCode 1.x and 2.x). Subagent sessions
 appear as branches of the session that started them. Nothing to install: changes

@@ -5,7 +5,7 @@
  *     &download=1               → the whole field as a text file
  *     &raw=1                    → the raw transcript line (for lines too large to parse)
  */
-import { maskStream, maskText } from "@/lib/secrets";
+import { maskStream, maskText, maskTextChunks, textStream } from "@/lib/secrets";
 import { isValidRequest, loadFullText, rawLineStream, type FullTextRequest } from "@/lib/claude/fulltext";
 
 const MAX_CHUNK = 1024 * 1024;
@@ -37,9 +37,10 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     return Response.json({ oversized: true, bytes: r.bytes });
   }
 
-  const full = maskText(r.text);
+  const full = r.status === "stream" ? maskTextChunks(r.chunks) : maskText(r.text);
   if (q.get("download") === "1") {
-    return new Response(full, {
+    const body = typeof full === "string" ? full : textStream(full);
+    return new Response(body, {
       headers: {
         "content-type": "text/plain; charset=utf-8",
         "content-disposition": `attachment; filename="${name}.txt"`,
@@ -48,6 +49,15 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   }
   const offset = Math.max(0, Number(q.get("offset")) || 0);
   const length = Math.min(MAX_CHUNK, Math.max(1, Number(q.get("length")) || 256 * 1024));
-  const text = full.slice(offset, offset + length);
-  return Response.json({ text, offset, total: full.length, done: offset + length >= full.length });
+  // Offsets and totals count displayed characters. Keep only the requested page.
+  let text = "";
+  let total = 0;
+  for await (const part of typeof full === "string" ? [full] : full) {
+    req.signal.throwIfAborted();
+    if (total < offset + length && total + part.length > offset) {
+      text += part.slice(Math.max(0, offset - total), offset + length - total);
+    }
+    total += part.length;
+  }
+  return Response.json({ text, offset, total, done: offset + length >= total });
 }

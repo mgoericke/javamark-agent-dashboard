@@ -2,6 +2,8 @@ import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "n
 import os from "node:os";
 import path from "node:path";
 import { NextRequest } from "next/server";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as openStream } from "@/app/api/stream/route";
 import { GET as getDetail } from "@/app/api/sessions/[id]/route";
@@ -33,6 +35,14 @@ const call = (s: number, call_id: string, name: string, args: unknown) =>
 const result = (s: number, call_id: string, output: string) => item(s, { type: "function_call_output", call_id, output });
 const header = row(0, "session_meta", { id, cwd: "/dev/shop", cli_version: "0.172.0", git: { branch: "fix" } });
 const prompt = msg(1, "user", "Fix the tests");
+const childHeader = (s: number, child: string, parent: string) => row(s, "session_meta", {
+  id: child, cwd: "/dev/shop", source: { subagent: { thread_spawn: { parent_thread_id: parent } } },
+});
+const sibling = (name: string, text: string) => writeFileSync(path.join(path.dirname(file), "rollout-" + name + ".jsonl"), text);
+const failed = (id: string) => ({
+  id, type: "CommandExecution", status: "failed", command: ["bash", "-lc", "pytest"],
+  exit_code: 1, aggregated_output: "1 failed, 4 passed in 1.2s",
+});
 
 beforeEach(() => {
   home = mkdtempSync(path.join(os.tmpdir(), "codex-dashboard-"));
@@ -165,6 +175,18 @@ describe("Codex rollouts", () => {
     expect(JSON.parse(body).events).toContainEqual(expect.objectContaining({ toolUseId: "b", output: "done" }));
   });
 
+  it("masks a task name wherever it labels a subagent", async () => {
+    vi.stubEnv("AGENT_DASHBOARD_MASK_SECRETS", "1");
+    const marker = "ghp_" + "a".repeat(36);
+    writeFileSync(file, header + prompt + call(2, "spawn", "spawn_agent", { task_name: marker, message: "Review" }));
+    const s = (await getSession(sessionId))!;
+    expect(JSON.stringify(s.events)).not.toContain(marker);
+    expect(buildFlowGraph(s.events).nodes.find((n) => n.kind === "subagent")?.label).toBe("ghp_" + MASK);
+    expect(pulseOf(s).beats.find((b) => b.kind === "subagent")?.label).toBe("ghp_" + MASK);
+    vi.stubEnv("AGENT_DASHBOARD_MASK_SECRETS", "0");
+    expect((await getSession(sessionId))!.events.find((e) => e.kind === "subagent")?.subagentType).toBe(marker);
+  });
+
   it("masks a known token in a derived filename in detail, list and Pulse", async () => {
     vi.stubEnv("AGENT_DASHBOARD_MASK_SECRETS", "1");
     const marker = "sk-" + "a".repeat(32);
@@ -176,14 +198,353 @@ describe("Codex rollouts", () => {
     expect.soft(JSON.stringify(pulseOf(s))).not.toContain(marker);
   });
 
-  it("announces only matching new rollouts immediately after opening a project stream", async () => {
+  it("does not deduplicate distinct prompts based on the summary text cap", async () => {
+    const text = "Any changes? ".repeat(40);
+    writeFileSync(file, header + event(1, { type: "user_message", message: text + " A" }) + msg(2, "user", text + " B"));
+    const summary = (await listSessions())[0];
+    expect((await getSession(sessionId))!.summary.userPromptCount).toBe(2);
+    expect(summary.userPromptCount).toBe(2);
+  });
+
+  it("returns every array entry in the full input", async () => {
+    const args = { list: Array.from({ length: 501 }, (_, n) => n) };
+    writeFileSync(file, header + prompt + call(2, "a", "run", args));
+    const e = (await getSession(sessionId))!.events.find((e) => e.kind === "tool_call")!;
+    expect(e.truncated).toBe(true);
+    const r = await loadFullText({ sessionId, eventId: e.id, field: "input" });
+    expect(r.status === "ok" && JSON.parse(r.text).list.length).toBe(501);
+  });
+
+  it("downloads a skipped result whose call_id follows output", async () => {
+    vi.stubEnv("AGENT_DASHBOARD_MAX_LINE_MB", "0.001");
+    const raw = item(3, { type: "function_call_output", output: "x".repeat(100000), call_id: "a12b" });
+    writeFileSync(file, header + prompt + call(2, "a12b", "exec_command", { cmd: "cat settings" }) + raw);
+    const tool = (await getSession(sessionId))!.events.find((e) => e.kind === "tool_call")!;
+    expect(tool.omittedField).toBe("output");
+    const request = new Request("http://localhost/api/sessions/" + sessionId + "/text?field=output&raw=1&event=" + tool.id);
+    const response = await getText(request, { params: Promise.resolve({ id: sessionId }) });
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(raw.trimEnd());
+  });
+
+  it.each([false, true])("locates oversized command output (previously yielded: %s)", async (yielded) => {
+    vi.stubEnv("AGENT_DASHBOARD_MAX_LINE_MB", "0.001");
+    const prefix = header + prompt + (yielded ? call(2, "a13c", "exec_command", { cmd: "pwd" }) +
+      result(3, "a13c", "Process running with session ID 45\nOutput:\n...") : "");
+    writeFileSync(file, prefix + completed(4, {
+      type: "CommandExecution", id: "a13c", command: ["bash", "-lc", "pwd"], aggregated_output: "x".repeat(100000),
+    }));
+    const s = (await getSession(sessionId))!;
+    expect(s.summary.omittedLines).toBe(1);
+    const tool = s.events.find((e) => e.kind === "tool_call")!;
+    expect(tool).toMatchObject({ omittedField: "output", toolUseId: "a13c" });
+    expect(await loadFullText({ sessionId, eventId: tool.id, field: "output" })).toMatchObject({
+      status: "oversized", offset: Buffer.byteLength(prefix),
+    });
+  });
+
+  it.each(["call", "item"])("binds reverse-order children by SubAgentActivity %s ID", async (by) => {
+    const spawn = (s: number, task_name: string) => {
+      const id = "item-" + task_name;
+      const start = item(s, { type: "function_call", id, call_id: task_name, name: "spawn_agent",
+        arguments: JSON.stringify({ task_name, agent_type: "worker", message: "work" }) });
+      const activity = completed(s, { type: "SubAgentActivity", id: by === "item" ? id : task_name, kind: "started",
+        agent_thread_id: "thread-" + task_name, agent_path: "/root/" + task_name });
+      const output = result(s, task_name, JSON.stringify({ task_name: "/root/" + task_name }));
+      return start + (by === "item" ? output + activity : activity + output);
+    };
+    writeFileSync(file, header + prompt + spawn(2, "one") + spawn(3, "two"));
+    sibling("two", childHeader(3, "thread-two", id) + completed(4, failed("two-tests")));
+    sibling("one", childHeader(2, "thread-one", id) + call(5, "one-read", "exec_command", { cmd: "cat README.md" }));
+    const { events } = (await getSession(sessionId))!;
+    expect(subagentNames(events).get("thread-two")?.name).toBe("two");
+    const graph = buildFlowGraph(events);
+    expect(graph.nodes.find((n) => n.label === "Tests")?.parent).toBe("subagent:two");
+  });
+
+  it("matches missing child IDs within the recorded parent thread", async () => {
+    const spawn = (s: number, name: string) => call(s, name, "spawn_agent", { task_name: name });
+    writeFileSync(file, header + prompt + spawn(2, "worker") + result(3, "worker", '{"agent_id":"one"}') + spawn(4, "sibling"));
+    sibling("one", childHeader(3, "one", id) + spawn(5, "reviewer"));
+    sibling("two", childHeader(4, "two", id) + msg(9, "assistant", "ready"));
+    sibling("three", childHeader(6, "three", "one") + completed(7, failed("grandchild-tests")));
+    const { events } = (await getSession(sessionId))!;
+    expect(buildFlowGraph(events).nodes.find((n) => n.label === "Tests")?.parent).toBe("subagent:reviewer");
+    const names = subagentNames(events);
+    expect(names.get("three")?.name).toBe("reviewer");
+    expect(names.get("two")?.name).toBe("sibling");
+  });
+
+  it("uses the same fallback names in timeline and graph when the first event is token usage", async () => {
+    const { Timeline } = await import("@/components/Timeline");
+    writeFileSync(file, header + prompt + call(2, "one", "spawn_agent", { agent_type: "reader" }) +
+      call(3, "two", "spawn_agent", { agent_type: "tester" }));
+    sibling("one", childHeader(2, "one", id) + event(4, { type: "token_count",
+      info: { total_token_usage: { input_tokens: 80 } } }) + call(6, "read", "exec_command", { cmd: "ls" }));
+    sibling("two", childHeader(3, "two", id) + completed(5, failed("test")));
+    const { events } = (await getSession(sessionId))!;
+    const graph = buildFlowGraph(events);
+    expect(graph.nodes.find((n) => n.label === "Tests")?.parent).toBe("subagent:two");
+    const html = renderToStaticMarkup(createElement(Timeline, { sessionId, events, eventNodes: graph.eventNodes }));
+    expect(html.match(/title="Inside subagent two[^"]*">↳ ([^<]+)/)?.[1]).toBe("tester");
+  });
+
+  it("keeps a grandchild's failed tests on its own graph branch", async () => {
+    writeFileSync(file, header + prompt + call(2, "a", "spawn_agent", { agent_type: "worker" }) + result(3, "a", '{"agent_id":"one"}'));
+    sibling("one", childHeader(3, "one", id) + call(4, "b", "spawn_agent", { agent_type: "reviewer" }) + result(5, "b", '{"agent_id":"two"}'));
+    sibling("two", childHeader(5, "two", "one") + completed(6, failed("grandchild-tests")));
+    const s = (await getSession(sessionId))!;
+    expect(s.summary.subagentCount).toBe(2);
+    expect(analyzeSession(s.events).tests.last?.status).toBe("fail");
+    const graph = buildFlowGraph(s.events);
+    expect(graph.nodes.find((n) => n.label === "Tests")?.parent).toBe("subagent:b");
+    expect(graph.nodes.find((n) => n.id === "subagent:b")?.parent).toBe("subagent:a");
+    expect(subagentNames(s.events).get("two")?.name).toBe("reviewer");
+  });
+
+  it("preserves literal argv boundaries for a non-shell executable", async () => {
+    writeFileSync(file, header + prompt + completed(2, {
+      type: "CommandExecution", id: "literal", command: ["echo", "message > bogus.txt"], status: "completed", exit_code: 0,
+    }));
+    expect((await getSession(sessionId))!.summary.filesChanged).toEqual([]);
+  });
+
+  it("tracks successful IDE MCP edits", async () => {
+    writeFileSync(file, header + prompt + call(2, "a", "mcp__jetbrains__replace_text_in_file", {
+      pathInProject: "file.ts", oldText: "a", newText: "b",
+    }) + result(3, "a", "ok") + call(4, "b", "mcp__jetbrains__create_new_file", {
+      pathInProject: "failed.ts", text: "ignored",
+    }) + result(5, "b", "Error: cannot create file") +
+      call(6, "c", "mcp__jetbrains__replace_text_in_file", { pathInProject: "never.ts" }) +
+      result(7, "c", "tool call error: tool call failed for jetbrains/replace_text_in_file") +
+      call(8, "d", "mcp__jetbrains__create_new_file", { pathInProject: "created.ts" }) +
+      result(9, "d", '{"isError":false,"content":[{"type":"text","text":"Created"}]}') +
+      call(10, "e", "mcp__jetbrains__replace_text_in_file", { pathInProject: "never.ts" }) +
+      result(11, "e", JSON.stringify({ isError: true, output: "Exit code: 0\nno change" })));
+    const { summary } = (await getSession(sessionId))!;
+    expect(summary.filesChanged).toEqual(["/dev/shop/created.ts", "/dev/shop/file.ts"]);
+    expect(summary.toolUsage.mcp__jetbrains__replace_text_in_file.errors).toBe(2);
+  });
+
+  it("limits the display label as well as the spawn input", async () => {
+    vi.stubEnv("AGENT_DASHBOARD_MAX_TEXT_KB", "1");
+    writeFileSync(file, header + prompt + call(2, "a", "spawn_agent", { task_name: "a".repeat(100000) }));
+    const sub = (await getSession(sessionId))!.events.find(e => e.kind === "subagent");
+    expect(sub?.subagentType).toContain("98,976 more characters not loaded");
+  });
+
+  it("keeps oversized output independent of status and confirmed shell changes", async () => {
+    vi.stubEnv("AGENT_DASHBOARD_MAX_LINE_MB", "0.001");
+    const output = "x".repeat(100000);
+    writeFileSync(file, header + prompt +
+      call(2, "fail", "exec_command", { cmd: "pytest | tee failed.log" }) +
+      result(3, "fail", JSON.stringify({ output, metadata: { exit_code: 1 } })) +
+      call(4, "pass", "exec_command", { cmd: "touch real.ts" }) +
+      result(5, "pass", "Process exited with code 0\nOutput:\n" + output) +
+      completed(6, { type: "CommandExecution", id: "unknown", command: ["touch", "unknown.ts"] }) +
+      completed(7, { type: "FileChange", id: "missing", changes: { "unknown.txt": { type: "add" } } }));
+    const { summary, events } = (await getSession(sessionId))!;
+    expect.soft(analyzeSession(events).tests.last?.status).toBe("fail");
+    expect(summary.filesChanged).toEqual(["/dev/shop/real.ts"]);
+  });
+
+  it("locates the raw line of a skipped yield after a normal terminal poll", async () => {
+    vi.stubEnv("AGENT_DASHBOARD_MAX_LINE_MB", "0.001");
+    const prefix = header + prompt + call(2, "run", "exec_command", { cmd: "pytest" });
+    const skipped = result(3, "run", "Process running with session ID 45\nOutput:\n" + "x".repeat(100000));
+    writeFileSync(file, prefix + skipped + call(4, "poll", "write_stdin", { session_id: 45 }) +
+      result(5, "poll", "Process exited with code 0\nOutput:\n1 failed in 2s"));
+    const { events } = (await getSession(sessionId))!;
+    const tool = events.find(e => e.kind === "tool_call")!;
+    expect(analyzeSession(events).tests.last?.status).toBe("fail");
+    expect.soft(tool).toMatchObject({ truncated: true, omittedField: "output", isError: false });
+    expect(await loadFullText({ sessionId, eventId: tool.id, field: "output" })).toEqual({
+      status: "oversized", file, offset: Buffer.byteLength(prefix), bytes: Buffer.byteLength(skipped) - 1,
+    });
+  });
+
+  it("retains a runner verdict printed after the display cap", async () => {
+    writeFileSync(file, header + prompt + completed(2, {
+      ...failed("pipe"), command: ["bash", "-lc", "pytest | tee log"], exit_code: 0, status: "completed",
+      aggregated_output: "x".repeat(35000) + "\n1 failed, 4 passed in 1.1s\n",
+    }));
+    expect(analyzeSession((await getSession(sessionId))!.events).tests.last?.status).toBe("fail");
+  });
+
+  it("keeps a failure between long sections of test output", async () => {
+    const output = "1 passed in 0.1s\n" + "x".repeat(20000) + "\n1 failed in 0.1s\n" + "y".repeat(35000);
+    writeFileSync(file, header + prompt + call(2, "run", "exec_command", { cmd: "pytest | tee log" }) +
+      result(3, "run", "Process exited with code 0\nOutput:\n" + output));
+    expect(analyzeSession((await getSession(sessionId))!.events).tests.last?.status).toBe("fail");
+  });
+
+  it.each(["poll", "item"])("keeps the failure and raw download for an oversized final %s", async (source) => {
+    vi.stubEnv("AGENT_DASHBOARD_MAX_LINE_MB", "0.001");
+    const prefix = header + prompt + call(2, "run", "exec_command", { cmd: "pytest" }) +
+      result(3, "run", "Process running with session ID 45\nOutput:\nstarting") +
+      (source === "poll" ? call(4, "poll", "write_stdin", { session_id: 45 }) : "");
+    const long = "x".repeat(100000);
+    const terminal = source === "poll"
+      ? result(6, "poll", "Chunk ID: f00\nProcess exited with code 1\nOutput:\n" + long)
+      : completed(6, { type: "CommandExecution", id: "run", aggregated_output: long, status: "failed", exit_code: 1 });
+    writeFileSync(file, prefix + terminal);
+    const s = (await getSession(sessionId))!;
+    const run = analyzeSession(s.events).tests.runs[0];
+    expect(run.status).toBe("fail");
+    expect(pulseOf(s).errors).toBe(1);
+    expect(await loadFullText({ sessionId, eventId: run.eventId, field: "output" })).toEqual({
+      status: "oversized", file, offset: Buffer.byteLength(prefix), bytes: Buffer.byteLength(terminal) - 1,
+    });
+  });
+
+  it("uses the command status above Output, even if stdout contains an exit message", async () => {
+    writeFileSync(file, header + prompt + call(2, "a", "exec_command", { cmd: "pytest" }) +
+      result(3, "a", "Process running with session ID 45\nOutput:\nExit code: 0\n") + completed(10, failed("a")));
+    const { events } = (await getSession(sessionId))!;
+    expect(analyzeSession(events).tests.last?.status).toBe("fail");
+  });
+
+  it.each([true, false])("prefers an aggregate over an abbreviated result (aggregate first: %s)", async (first) => {
+    const output = "x".repeat(35000) + "\n1 failed, 4 passed in 1.2s";
+    const aggregate = completed(4, { ...failed("a"), status: "completed", exit_code: 0, aggregated_output: output });
+    const brief = result(5, "a", "Process exited with code 0\nOutput:\nTRUNCATED");
+    writeFileSync(file, header + prompt + call(2, "a", "exec_command", { cmd: "pytest | tee log" }) +
+      (first ? aggregate + brief : brief + aggregate));
+    const { events } = (await getSession(sessionId))!;
+    const runs = analyzeSession(events).tests.runs;
+    expect(runs.map(r => r.status)).toEqual(["fail"]);
+    expect(await loadFullText({ sessionId, eventId: runs[0].eventId, field: "output" })).toEqual({ status: "ok", text: output });
+  });
+
+  it("retains yielded output when a command item contains only exit metadata", async () => {
+    const output = "1 failed, 4 passed in 1.2s\n";
+    writeFileSync(file, header + prompt + call(2, "run", "exec_command", { cmd: "pytest | tee log" }) +
+      result(3, "run", "Process running with session ID 45\nOutput:\n" + output) +
+      completed(4, { type: "CommandExecution", id: "run", status: "completed", exit_code: 0 }));
+    const run = analyzeSession((await getSession(sessionId))!.events).tests.last!;
+    expect.soft(run.status).toBe("fail");
+    expect(await loadFullText({ sessionId, eventId: run.eventId, field: "output" })).toEqual({ status: "ok", text: output });
+  });
+
+  it.each([true, false])("combines a status-only item with its stdout (status first: %s)", async (first) => {
+    const status = completed(4, { type: "CommandExecution", id: "run", status: "failed", exit_code: 1 });
+    const text = "1 failed in 2s";
+    const stdout = result(5, "run", text);
+    writeFileSync(file, header + prompt + call(2, "run", "exec_command", { cmd: "pytest" }) +
+      (first ? status + stdout : stdout + status));
+    const s = (await getSession(sessionId))!;
+    const tool = s.events.find(e => e.kind === "tool_call")!;
+    expect.soft(tool).toMatchObject({ isError: true, output: text });
+    expect(await loadFullText({ sessionId, eventId: tool.id, field: "output" })).toEqual({ status: "ok", text });
+  });
+
+  it("uses late exit metadata to confirm or retract shell changes", async () => {
+    writeFileSync(file, header + prompt + call(2, "one", "exec_command", { cmd: "touch real.ts" }) +
+      result(3, "one", "") + call(4, "two", "exec_command", { cmd: "touch failed.ts" }) +
+      result(5, "two", "Process exited with code 0\nOutput:\n"));
+    const before = (await getSession(sessionId))!;
+    expect(before.summary.filesChanged).toEqual(["/dev/shop/failed.ts"]);
+    appendFileSync(file, completed(6, { type: "CommandExecution", id: "one", exit_code: 0 }) +
+      completed(7, { type: "CommandExecution", id: "two", exit_code: 1 }));
+    expect((await getSession(sessionId))!.summary.filesChanged).toEqual(["/dev/shop/real.ts"]);
+  });
+
+  it("reads a top-level exit code following an oversized poll body", async () => {
+    vi.stubEnv("AGENT_DASHBOARD_MAX_LINE_MB", "0.001");
+    writeFileSync(file, header + prompt + call(2, "run", "exec_command", { cmd: "pytest" }) +
+      result(3, "run", "Process running with session ID 45\nOutput:\n") +
+      call(4, "end", "write_stdin", { session_id: 45 }) +
+      item(5, { type: "function_call_output", call_id: "end", output: "x".repeat(100000), exit_code: 1 }));
+    const s = (await getSession(sessionId))!;
+    expect(analyzeSession(s.events).tests.last?.status).toBe("fail");
+    expect(pulseOf(s).errors).toBe(1);
+  });
+
+  it("joins split verdicts beyond the preview and resolves polls by item ID", async () => {
+    const start = "5 passed in 1.0s\n" + "x".repeat(36000) + "\n";
+    const running = "Process running with session ID 45\nOutput:\n";
+    const terminal = "Process exited with code 0\nOutput:\n";
+    writeFileSync(file, header + prompt + call(2, "run", "exec_command", { cmd: "pytest | tee log" }) +
+      result(3, "run", running + start) + call(4, "more", "write_stdin", { session_id: 45 }) +
+      result(5, "more", running + "1 failed, 4 passed ") +
+      item(6, { type: "function_call", id: "item", call_id: "end", name: "write_stdin", arguments: '{"session_id":45}' }) +
+      result(7, "item", terminal + "in 1.2s\n"));
+    const run = analyzeSession((await getSession(sessionId))!.events).tests.last!;
+    expect.soft(run).toMatchObject({ status: "fail", passed: 4, failed: 1 });
+    expect(await loadFullText({ sessionId, eventId: run.eventId, field: "output" })).toEqual({
+      status: "ok", text: terminal + start + "1 failed, 4 passed in 1.2s\n",
+    });
+  });
+
+  it.each([
+    ["pytest", "1 failed, 4 passed in 1.2s", "finished", 4],
+    ["mocha", "3 passing\n", "1 failing\n", 3],
+    ["cargo test", "test result: FAILED. 4 passed; 1 failed;\n" + "x".repeat(40000) + "\n", "test result: ok. 2 passed; 0 failed;", 6],
+  ] as const)("keeps earlier %s failures on a successful terminal poll", async (cmd, early, last, passed) => {
+    writeFileSync(file, header + prompt + call(2, "run", "exec_command", { cmd: cmd + " | tee log" }) +
+      result(3, "run", "Process running with session ID 45\nOutput:\n" + early) +
+      call(4, "end", "write_stdin", { session_id: 45 }) +
+      result(5, "end", "Process exited with code 0\nOutput:\n" + last));
+    const run = analyzeSession((await getSession(sessionId))!.events).tests.last!;
+    expect(run).toMatchObject({ status: "fail", passed, failed: 1 });
+  });
+
+  it("keeps earlier output and a failure across polls without mixing parallel commands", async () => {
+    vi.stubEnv("AGENT_DASHBOARD_MAX_TEXT_KB", "1");
+    const failure = "1 failed, 4 passed in 1.2s\n";
+    const log = "log\n".repeat(9000);
+    writeFileSync(file, header + prompt + call(2, "run", "exec_command", { cmd: "pytest | tee log" }) +
+      result(3, "run", "Process running with session ID 45\nOutput:\n" + failure) +
+      call(4, "other", "exec_command", { cmd: "pwd" }) +
+      result(5, "other", "Process running with session ID 451\nOutput:\nother") +
+      call(6, "poll", "write_stdin", { session_id: 45 }) +
+      call(7, "unrelated", "write_stdin", { session_id: 451 }) +
+      result(8, "unrelated", "Process exited with code 0\nOutput:\nother") +
+      result(9, "poll", "Process running with session ID 45\nOutput:\n" + log));
+    const before = (await getSession(sessionId))!;
+    expect(analyzeSession(before.events).tests.runs[0].status).toBe("running");
+    appendFileSync(file, call(10, "done", "write_stdin", { session_id: 45 }) +
+      result(11, "done", "Process exited with code 0\nOutput:\nfinished"));
+    const { events } = (await getSession(sessionId))!;
+    const run = analyzeSession(events).tests.last!;
+    expect(run).toMatchObject({ status: "fail", failed: 1, passed: 4 });
+    const tool = events.find(e => e.id === run.eventId);
+    expect(tool).toMatchObject({ truncated: true, output: expect.stringContaining(failure) });
+    const full = "Process exited with code 0\nOutput:\n" + failure + log + "finished";
+    expect(await loadFullText({ sessionId, eventId: run.eventId, field: "output" })).toEqual({ status: "ok", text: full });
+  });
+
+  it.each(["item", "poll"])("waits for the final test result after yielding (%s)", async (source) => {
+    writeFileSync(file, header + prompt + call(2, "a", "exec_command", { cmd: "pytest" }) +
+      result(3, "a", "Process running with session ID 45\nOutput:\n"));
+    const before = (await getSession(sessionId))!;
+    expect(analyzeSession(before.events).tests.runs[0]?.status).toBe("running");
+    const output = "Process exited with code 1\nOutput:\n1 failed, 4 passed in 7s";
+    appendFileSync(file, call(4, "b", "write_stdin", { session_id: 45, chars: "" }) +
+      (source === "item" ? completed(10, failed("a")) : "") + result(11, "b", output));
+    const session = (await getSession(sessionId))!;
+    const { events, summary } = session;
+    expect(analyzeSession(events).tests.runs.map((r) => r.status)).toEqual(["fail"]);
+    expect(pulseOf(session).errors).toBe(1);
+    expect(summary.toolUsage.write_stdin.errors).toBe(0);
+    expect(summary.toolUsage.exec_command).toMatchObject({ count: 1, errors: 1, totalDurationMs: source === "item" ? 8000 : 9000 });
+    const test = events.find((e) => e.kind === "tool_call" && e.toolUseId === "a")!;
+    expect(await loadFullText({ sessionId, eventId: test.id, field: "output" })).toEqual({
+      status: "ok", text: source === "item" ? failed("a").aggregated_output : output,
+    });
+  });
+
+  it.each([false, true])("announces matching rollouts immediately (header already known: %s)", async (known) => {
+    const initial = row(0, "session_meta", { id });
+    if (known) writeFileSync(file, initial);
     const request = new NextRequest("http://localhost/api/stream?project=shop", { signal: AbortSignal.timeout(1000) });
     const reader = (await openStream(request)).body!.pipeThrough(new TextDecoderStream()).getReader();
     try {
       expect((await reader.read()).value).toContain("event: hello");
       writeFileSync(path.join(path.dirname(file), "rollout-other.jsonl"), row(0, "session_meta", { id: "other", cwd: "/dev/blog" }));
-      writeFileSync(file, header + prompt);
-      publish({ type: "session-updated", sessionId: "codex-other" });
+      if (known) appendFileSync(file, row(1, "turn_context", { cwd: "/dev/shop" }) + prompt);
+      else writeFileSync(file, header + prompt);
+      if (!known) publish({ type: "session-updated", sessionId: "codex-other" });
       publish({ type: "session-updated", sessionId });
       expect(await reader.read()).toMatchObject({ value: expect.stringContaining(`"sessionId":"${sessionId}"`) });
     } finally {

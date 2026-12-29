@@ -20,12 +20,14 @@ export function fullTextRef(e: SessionEvent, field: FullTextField) {
   return { id: e.id, agentId: e.agentId, origin: e.origin, truncated: e.truncated, omittedBytes: omitted };
 }
 
+export const hasTruncationMarker = (text: string) => /more (?:characters|items) not loaded\)/.test(text);
+
 /**
  * What the timeline sends to the browser for one text: at most `limit`
  * characters; the rest is fetched on demand ("Show all" / "Load full text").
  */
 export function clipText(text: string, limit: number) {
-  const capped = text.includes("more characters not loaded)") || text.endsWith("… (truncated)");
+  const capped = hasTruncationMarker(text) || text.endsWith("… (truncated)");
   if (text.length <= limit) return { text, hiddenChars: 0, capped };
   return { text: text.slice(0, limit), hiddenChars: text.length - limit, capped };
 }

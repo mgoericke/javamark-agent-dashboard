@@ -23,7 +23,9 @@ export async function GET(req: NextRequest) {
   let refreshing: Promise<void> | undefined;
   const refresh = async () => {
     const { all, sessions } = await sessionsFor(project);
-    known = new Set(all.map((s) => s.id));
+    // A rollout's first turn can supply the cwd after a header-only poll.
+    // Until then its next update still needs an immediate project check.
+    known = new Set(all.filter((s) => s.cwd || s.projectDir).map((s) => s.id));
     ids = new Set(sessions.map((s) => s.id));
     refreshedAt = Date.now();
   };

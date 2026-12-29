@@ -2,6 +2,7 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { readLines } from "../claude/lines";
+import type { SubagentFile } from "../claude/store";
 import { limits } from "../limits";
 
 export function codexSessionsDir() {
@@ -18,7 +19,11 @@ export interface CodexTranscript {
   file: string;
   mtimeMs: number;
   size: number;
-  subs: { agentId: string; file: string; fingerprint: string }[];
+  subs: SubagentFile[];
+}
+
+export async function findCodexTranscript(sessionId: string) {
+  return (await listCodexTranscripts()).find((f) => f.sessionId === sessionId);
 }
 
 interface Header {
@@ -91,7 +96,10 @@ export async function listCodexTranscripts(): Promise<CodexTranscript[]> {
       roots.set(root, t);
     }
     if (id !== root) {
-      t.subs.push({ agentId: id, file: file.file, fingerprint: `${file.mtimeMs}:${file.size}` });
+      t.subs.push({
+        agentId: id, parentAgentId: file.parent === root ? undefined : file.parent,
+        file: file.file, fingerprint: `${file.mtimeMs}:${file.size}`,
+      });
       t.mtimeMs = Math.max(t.mtimeMs, file.mtimeMs);
     }
   }

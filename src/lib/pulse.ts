@@ -6,7 +6,8 @@
  * Agent Health verdicts. That keeps the payload small however long the session runs.
  */
 import { analyzeSession, INTERRUPT_TEXT } from "./insights";
-import { readPath, SUBAGENT_TOOLS } from "./graph";
+import { readPath } from "./graph";
+import { subagentCalls } from "./subagent-names";
 import { projectName, shortPath, toolInputSummary, totalTokens } from "./format";
 import type { AgentSource, ParsedSession, SessionActivity, SessionEvent } from "./schema";
 import type { SessionEndStatus } from "./insights";
@@ -105,6 +106,7 @@ export function pulseOf(session: ParsedSession & SessionActivity, now = Date.now
   const events = start > 0 ? session.events.slice(start) : session.events;
   const insights = analyzeSession(events, { live: session.live });
   const testByEvent = new Map(insights.tests.runs.map((r) => [r.eventId, r]));
+  const spawns = subagentCalls(events);
   const changedByTool = new Set(events.filter((e) => e.kind === "file_change").map((e) => e.toolUseId));
 
   const beatOf = (e: SessionEvent): PulseBeat | undefined => {
@@ -140,7 +142,7 @@ export function pulseOf(session: ParsedSession & SessionActivity, now = Date.now
         // Edits are shown as file beats (the file_change event of the same call).
         if (changedByTool.has(e.toolUseId)) return undefined;
         // Subagent calls are shown by their subagent event.
-        if (SUBAGENT_TOOLS.has(e.name)) return undefined;
+        if (spawns.has(e.toolUseId)) return undefined;
         const status = e.output === undefined ? "running" : e.isError ? "error" : "ok";
         const read = readPath(e, s.cwd);
         if (read) return { ...base, kind: "read", label: baseName(read), detail: e.name, file: read, status };

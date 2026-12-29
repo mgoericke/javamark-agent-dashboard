@@ -4,7 +4,18 @@
  * longer than V8's maximum string length). For such lines only a head and a tail
  * are kept, so the caller can still tell what the line was.
  */
-import { createReadStream } from "node:fs";
+import { createReadStream, promises as fs } from "node:fs";
+
+export async function byteAt(file: string, pos: number): Promise<number | undefined> {
+  const fh = await fs.open(/*turbopackIgnore: true*/ file, "r");
+  try {
+    const buf = Buffer.alloc(1);
+    const { bytesRead } = await fh.read(buf, 0, 1, pos);
+    return bytesRead ? buf[0] : undefined;
+  } finally {
+    await fh.close();
+  }
+}
 
 /**
  * `offset` is the byte position of the line in the file, `end` the position after
