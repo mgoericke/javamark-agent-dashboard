@@ -61,7 +61,9 @@ export async function codexText(req: FullTextRequest): Promise<FullTextResult> {
       callId = event.toolUseId;
     }
     if (replay.omitted) return { status: "oversized", file, ...replay.omitted };
-    if (text === undefined) return missing;
+    // A process that never exited has polls but no final result.
+    if (text === undefined && !replay.offsets.length) return missing;
+    text ??= "";
     if (replay.aggregate || !replay.offsets.length) return { status: "ok", text };
     const chunks = outputParts(file, replay.offsets, text);
     if (replay.length + text.length > 256 * 1024) return { status: "stream", chunks };

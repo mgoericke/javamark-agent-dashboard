@@ -207,12 +207,15 @@ export function detectIdleGaps(events: SessionEvent[], minMs = IDLE_MIN_MS): Idl
   return gaps;
 }
 
+/** A command left running in the background (a dev server) no longer keeps the agent waiting. */
+export const isBlocking = (e: ToolCallEvent) => e.output === undefined && e.partialOutput === undefined;
+
 const ABORTED = /abort|cancel/i;
 
 export function detectSessionEnd(events: SessionEvent[], live = false): SessionEnd {
   // Only the main agent decides how the session ended; subagents end inside it.
   const main = events.filter((e) => !e.agentId && isActivity(e));
-  const pending = main.filter((e): e is ToolCallEvent => e.kind === "tool_call" && e.output === undefined);
+  const pending = main.filter((e): e is ToolCallEvent => e.kind === "tool_call" && isBlocking(e));
   if (live) {
     const tool = pending.at(-1);
     return tool

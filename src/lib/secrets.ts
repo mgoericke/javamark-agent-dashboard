@@ -176,7 +176,7 @@ const memo = (g.__agentDashboardMasked ??= new WeakMap());
 
 const memoLists = new WeakMap<SessionEvent[], { events: SessionEvent[]; count: number }>();
 
-const TEXT_FIELDS = ["text", "output", "diff", "prompt", "description", "subagentType", "path"] as const;
+const TEXT_FIELDS = ["text", "output", "partialOutput", "diff", "prompt", "description", "subagentType", "path"] as const;
 
 /** Masks one event; returns the same object (count 0) when nothing was found. */
 export function maskEvent(e: SessionEvent): { event: SessionEvent; count: number } {

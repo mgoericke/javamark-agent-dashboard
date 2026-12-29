@@ -366,6 +366,21 @@ export class CodexParser {
     partial.outcome = testOutcome(runner, text.slice(0, split), partial.outcome);
   }
 
+  /** The process may never exit, so show what it printed until then. */
+  private showPartial(command: Pending) {
+    if (this.opts.summaryOnly || this.opts.replay) return;
+    const { preview = "", length = 0 } = command.partial ?? {};
+    // A new object, as for results: snapshots and the secret masker reuse events by identity.
+    const call = { ...command.call };
+    if (command.omittedBytes && !preview) call.partialOutput = omittedNote(command.omittedBytes);
+    else if (length > this.limit) {
+      call.partialOutput = shortenedText(preview, this.limit, length - preview.length);
+      call.truncated = true;
+    } else call.partialOutput = preview;
+    command.call = call;
+    this.transcript.events[command.index] = call;
+  }
+
   private finish(timestamp: string, p: Obj, offset: number, omittedBytes?: number) {
     const id = str(p.call_id);
     if (!id) return;
@@ -399,6 +414,7 @@ export class CodexParser {
         replay.offsets.push(offset);
         replay.length += result.body.length;
       } else this.appendOutput(command, result.body);
+      this.showPartial(command);
       if (command === pending) return;
     }
     if (pending.pollFor && result.exited) {
@@ -420,6 +436,7 @@ export class CodexParser {
     // Older session snapshots and the secret masker reuse events by identity.
     // Publish a new object for a result that arrived on a later poll.
     const call = { ...pending.call };
+    delete call.partialOutput;
     this.transcript.events[pending.index] = call;
     call.completedAt = timestamp;
     call.durationMs = Math.max(0, Date.parse(timestamp) - Date.parse(call.timestamp));

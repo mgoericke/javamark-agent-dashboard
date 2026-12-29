@@ -105,9 +105,9 @@ function Body({ e, cwd, sessionId, marks = {} }: { e: SessionEvent; cwd?: string
               source={{ sessionId, event: fullTextRef(e, "input"), field: "input" }}
               as="pre" className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-lg p-3 font-mono text-xs bg-zinc-950 text-zinc-300"
             />
-            {e.output !== undefined && (
+            {(e.output ?? e.partialOutput) !== undefined && (
               <FullText
-                {...clipText(e.output || "(no output)", 6000)}
+                {...clipText((e.output ?? e.partialOutput) || "(no output)", 6000)}
                 limit={6000}
                 source={{ sessionId, event: fullTextRef(e, "output"), field: "output" }}
                 as="pre"

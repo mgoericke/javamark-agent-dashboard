@@ -42,7 +42,7 @@ export async function nodeDetails(
         out.push({ ...e, text: clip(e.text) ?? "", truncated: e.truncated || clipped(e.text) });
         break;
       case "tool_call":
-        out.push({ ...e, output: clip(e.output), truncated: e.truncated || clipped(e.output) });
+        out.push({ ...e, output: clip(e.output), partialOutput: clip(e.partialOutput), truncated: e.truncated || clipped(e.output ?? e.partialOutput) });
         break;
       case "subagent":
         out.push({ ...e, prompt: clip(e.prompt), truncated: e.truncated || clipped(e.prompt) });

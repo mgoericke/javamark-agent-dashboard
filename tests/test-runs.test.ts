@@ -38,11 +38,17 @@ describe("detectTestCommand", () => {
     ["pnpm run test:e2e -- --headed", "pnpm test:e2e"],
     ["yarn e2e:ci", "yarn run e2e:ci"],
     ["bundle exec rspec spec/models", "rspec"],
+    ["# Let's run the tests\nnpm test", "npm test"],
+    ["pytest -q # don't stop\necho done", "pytest"],
+    ["cat > notes.md <<EOF\nIt's fine\nEOF\nnpm test", "npm test"],
+    ["cat > notes.md <<'EOF' && pytest\nIt's fine\nEOF", "pytest"],
+    ["bash <<'EOF'\n# let's go\nnpm test\nEOF", "npm test"],
+    ["grep x <<< \"it's\"\nnpm test", "npm test"],
   ])("%s → %s", (cmd, runner) => {
     expect(detectTestCommand(cmd)).toBe(runner);
   });
 
-  it.each(["git commit -m 'npm test passes'", "ls tests/", "cat src/test/Foo.java", "npm install", "echo test", "grep -r pytest .", "sh ./deploy.sh test", "sh ./mvnw -q compile"])(
+  it.each(["git commit -m 'npm test passes'", "ls tests/", "# npm test", "cat > a.md <<EOF\nnpm test\nEOF", "echo 'a # b\nnpm test'", "cat src/test/Foo.java", "npm install", "echo test", "grep -r pytest .", "sh ./deploy.sh test", "sh ./mvnw -q compile"])(
     "ignores %s",
     (cmd) => {
       expect(detectTestCommand(cmd)).toBeUndefined();

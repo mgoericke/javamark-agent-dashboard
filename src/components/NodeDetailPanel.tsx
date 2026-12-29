@@ -130,10 +130,10 @@ function EventItem({
                 as="pre" className={preClass()}
               />
             </Block>
-            {e.output !== undefined && (
+            {(e.output ?? e.partialOutput) !== undefined && (
               <Block label="Output">
                 <FullText
-                  text={e.output || "(no output)"}
+                  text={(e.output ?? e.partialOutput) || "(no output)"}
                   limit={12_000}
                   source={{ sessionId, event: fullTextRef(e, "output"), field: "output" }}
                   as="pre" className={preClass(e.isError)}
