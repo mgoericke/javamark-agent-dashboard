@@ -60,6 +60,34 @@ afterEach(() => {
 });
 
 describe("Codex rollouts", () => {
+  it("shows what a process printed that never exits", async () => {
+    const running = (s: number, call: string, text: string) =>
+      result(s, call, `Process running with session ID 7\nOutput:\n${text}`);
+    const long = "x".repeat(40 * 1024);
+    writeFileSync(file, header + prompt + call(2, "dev", "exec_command", { cmd: "npm run dev" }) +
+      running(3, "dev", "API_TOKEN=supersecretvalue99\nready on :3000\n"));
+    const dev = async () => (await getSession(sessionId))!.events.find((e) => e.kind === "tool_call" && e.toolUseId === "dev")!;
+    const first = await dev();
+    expect(first).toMatchObject({ partialOutput: `API_TOKEN=${MASK}\nready on :3000\n` });
+    expect(first).not.toHaveProperty("output");
+    // The agent went on, so it is not waiting for the server.
+    expect(analyzeSession((await getSession(sessionId))!.events, { live: true }).end.detail).toBe("Session is active right now");
+
+    appendFileSync(file, call(4, "poll", "write_stdin", { session_id: 7, chars: "" }) + running(5, "poll", long));
+    const polled = await dev();
+    expect(polled).toMatchObject({ truncated: true, partialOutput: expect.stringContaining("more characters not loaded)") });
+    const res = await getText(new NextRequest(`http://localhost/x?event=${polled.id}&field=output&download=1`), {
+      params: Promise.resolve({ id: sessionId }),
+    });
+    expect(await res.text()).toBe(`API_TOKEN=${MASK}\nready on :3000\n${long}`);
+
+    appendFileSync(file, call(6, "stop", "write_stdin", { session_id: 7, chars: "\u0003" }) +
+      result(7, "stop", "Process exited with code 0\nOutput:\nbye\n"));
+    const done = await dev();
+    expect(done).toHaveProperty("output");
+    expect(done).not.toHaveProperty("partialOutput");
+  });
+
   const parentHeader = row(-172800, "session_meta", {
     id: "parent", cwd: "/dev/parent", cli_version: "0.160.0", git: { branch: "main" },
   });

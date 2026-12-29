@@ -88,6 +88,8 @@ export interface ToolCallEvent extends BaseEvent {
   input: unknown;
   /** Text output of the tool; undefined while the call is still running. */
   output?: string;
+  /** What a command printed so far when it returned to the agent but its process kept running (e.g. a dev server). */
+  partialOutput?: string;
   /** Runner verdict from the complete output when the preview was shortened. */
   testOutcome?: TestOutcome;
   isError?: boolean;

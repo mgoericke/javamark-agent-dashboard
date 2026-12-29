@@ -100,11 +100,29 @@ function stripPrefix(segment: string): string {
   }
 }
 
+/**
+ * What can hold quotes or operators that aren't shell syntax, leftmost first:
+ * an escaped character, a comment, a heredoc (delimiter, rest of its line, body), a quoted value.
+ */
+const SHELL_LITERAL =
+  /\\.|(?<![^\s;&|(])#[^\n]*|(?<!<)<<-?[ \t]*(["']?)([\w.-]+)\1([^\n]*)\n((?:[^\n]*\n)*?)[ \t]*\2(?=\r?\n|$)|'[^']*'?|"(?:[^"\\]|\\.)*"?/gs;
+
+/** Blanks literals, so an apostrophe in a comment or heredoc doesn't hide the commands after it. */
+function shellSyntax(command: string): string {
+  return command.replace(SHELL_LITERAL, (match, _quote, delimiter, rest, body, offset: number) => {
+    if (match.startsWith("#")) return "";
+    if (delimiter === undefined) return "_";
+    // The body is data, unless a shell reads it: `bash <<EOF`.
+    const reader = command.slice(command.lastIndexOf("\n", offset) + 1, offset);
+    const script = /(?:^|[\s;&|/])(?:sh|bash|zsh|dash|ssh)\s[^;&|]*$/.test(reader);
+    return ` ${shellSyntax(rest)}${script ? `\n${shellSyntax(body)}` : ""}`;
+  });
+}
+
 /** A quoted value can contain both shell operators and words like "test".
  * Keep its place in the argument list without matching anything inside it. */
 function shellSegments(command: string, statementsOnly = false): string[] {
-  const unquoted = command.replace(/\\.|'[^']*'?|"(?:[^"\\]|\\.)*"?/gs, "_");
-  return unquoted.split(statementsOnly ? /[;\n]/ : /&&|[;|\n]/);
+  return shellSyntax(command).split(statementsOnly ? /[;\n]/ : /&&|[;|\n]/);
 }
 
 /** Returns the runner name if the shell command runs tests. */
@@ -121,7 +139,7 @@ export function detectTestCommand(command: string): string | undefined {
 
 /** True if another command runs after the last test run whatever its result, so the exit code is not the tests'. */
 function exitCodeIsFromLaterCommand(command: string): boolean {
-  const statements = shellSegments(command, true).filter((s) => s.trim() && !/^\s*#/.test(s));
+  const statements = shellSegments(command, true).filter((s) => s.trim());
   const last = statements.findLastIndex((s) => detectTestCommand(s) !== undefined);
   return last >= 0 && last < statements.length - 1;
 }

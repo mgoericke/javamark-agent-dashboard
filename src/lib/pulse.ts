@@ -5,7 +5,7 @@
  * view only gets the last few beats, the files the agent is busy with, rates and the
  * Agent Health verdicts. That keeps the payload small however long the session runs.
  */
-import { analyzeSession, INTERRUPT_TEXT } from "./insights";
+import { analyzeSession, INTERRUPT_TEXT, isBlocking } from "./insights";
 import { readPath } from "./graph";
 import { subagentCalls } from "./subagent-names";
 import { projectName, shortPath, toolInputSummary, totalTokens } from "./format";
@@ -179,7 +179,7 @@ export function pulseOf(session: ParsedSession & SessionActivity, now = Date.now
     if (e.kind === "tool_call") {
       if (recent) callsInWindow++;
       if (e.isError) errors++;
-      if (e.output === undefined) running = `${e.name} ${firstLine(shortPath(toolInputSummary(e.input), s.cwd), 50)}`.trim();
+      if (isBlocking(e)) running = `${e.name} ${firstLine(shortPath(toolInputSummary(e.input), s.cwd), 50)}`.trim();
       const read = readPath(e, s.cwd);
       if (read && !changedByTool.has(e.toolUseId)) touch(read, at).reads++;
     }
