@@ -12,7 +12,7 @@ import { KitCheck, kitLines } from "./SandboxKits";
 import { api, message } from "./sandbox-api";
 import { Ask, remember, useKept, useList } from "./sandbox-ui";
 
-const agents = [
+export const agents = [
   ["claude-code", "Claude Code", "Anthropic, CLI agent"],
   ["codex", "Codex", "OpenAI, CLI agent"],
   ["opencode", "OpenCode", "Open source, many models"],
