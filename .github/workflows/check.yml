@@ -24,3 +24,5 @@ jobs:
       - run: npx next typegen
       - run: npm run typecheck
       - run: npm test
+      - name: The npm package installs, builds and starts
+        run: node scripts/check-package.mjs

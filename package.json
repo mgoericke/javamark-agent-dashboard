@@ -1,6 +1,6 @@
 {
   "name": "javamark-agent-dashboard",
-  "version": "0.13.0",
+  "version": "0.13.1",
   "description": "See what your coding agent is doing: local dashboard with session stats, live flow graph and replay for Claude Code, Codex and OpenCode.",
   "license": "MIT",
   "repository": {
@@ -8,6 +8,7 @@
     "url": "git+https://github.com/mgoericke/javamark-agent-dashboard.git"
   },
   "homepage": "https://github.com/mgoericke/javamark-agent-dashboard#readme",
+  "bugs": "https://github.com/mgoericke/javamark-agent-dashboard/issues",
   "keywords": [
     "claude-code",
     "opencode",
@@ -21,6 +22,12 @@
   "bin": {
     "javamark-agent-dashboard": "bin/cli.mjs"
   },
+  "files": [
+    "bin",
+    "src",
+    "next.config.ts",
+    "tsconfig.json"
+  ],
   "engines": {
     "node": ">=22.13"
   },

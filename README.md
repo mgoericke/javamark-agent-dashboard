@@ -33,7 +33,7 @@ You need Node.js 22.13 or newer.
 **1. Start the dashboard** (first run builds the app, takes about 30 s):
 
 ```bash
-npx github:mgoericke/javamark-agent-dashboard
+npx javamark-agent-dashboard
 ```
 
 From a local checkout, run `npm ci` and `npm start` instead.
@@ -113,7 +113,7 @@ folder. To look at one project, use the **project filter**:
   such as `--project todo-api` matches every project folder with that name.
 
 ```bash
-cd ~/work/todo-api && npx github:mgoericke/javamark-agent-dashboard --project .
+cd ~/work/todo-api && npx javamark-agent-dashboard --project .
 ```
 
 ## Updating
@@ -121,35 +121,40 @@ cd ~/work/todo-api && npx github:mgoericke/javamark-agent-dashboard --project .
 Run the same command again:
 
 ```bash
-npx github:mgoericke/javamark-agent-dashboard
+npx javamark-agent-dashboard
 ```
 
-npx fetches the latest commit each time. The CLI notices that the sources changed
-and builds the new version once (about 30 s); old builds in
+npx checks npm for a newer version each time (right after a release it can take a few
+minutes to show up). The CLI builds a new version once (about 30 s); old builds in
 `~/.javamark-agent-dashboard/app/` are removed. If an older dashboard is still
 running on the port, the CLI says so and stops: quit the old one first (Ctrl+C in its
-terminal). The version, commit and build are printed at startup. The version is also in
-the footer; hover over it for the commit and build.
-
-If npx ever keeps an old copy, clear its cache and run again:
-`rm -rf ~/.npm/_npx && npx github:mgoericke/javamark-agent-dashboard`.
-`--rebuild` forces a fresh build of the current copy.
+terminal). The version and build are printed at startup. The version is also in the
+footer; hover over it for the build. `--rebuild` forces a fresh build of the current copy.
 
 ### Pin a version
 
 Every version bump on `main` gets a tag and a
 [GitHub release](https://github.com/mgoericke/javamark-agent-dashboard/releases)
-with notes. To run a fixed version instead of the latest commit, add the tag:
+with notes, and the same version goes to npm. To run a fixed version, name it:
+
+```bash
+npx javamark-agent-dashboard@0.13.1
+```
+
+Versions before 0.13.1 are not on npm. Run those, or the latest commit on `main`,
+straight from GitHub:
 
 ```bash
 npx github:mgoericke/javamark-agent-dashboard#v0.9.0
+npx github:mgoericke/javamark-agent-dashboard
 ```
 
 The Claude Code plugin carries the same version as the dashboard. To release, bump
 the version with `npm version <x.y.z> --no-git-tag-version` (it also updates
 `plugin/.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json`) or run
 `node scripts/sync-plugin-version.mjs` after editing `package.json`. A test and the
-*Check* workflow on pull requests fail when the versions differ.
+*Check* workflow on pull requests fail when the versions differ. How the npm part of a
+release works: [docs/releasing.md](docs/releasing.md).
 
 ## The dashboard is built from named pieces
 
@@ -317,7 +322,7 @@ Start the dashboard with `--auto-sandboxes` to include **all running Claude sand
 started later:
 
 ```bash
-npx github:mgoericke/javamark-agent-dashboard --auto-sandboxes
+npx javamark-agent-dashboard --auto-sandboxes
 ```
 
 For a fixed list, use `--sandbox shop-dev --sandbox another-box` instead. From a checkout, both work with
@@ -357,7 +362,7 @@ sessions and OpenCode databases inside sandboxes are not imported.
 ## Options
 
 ```bash
-npx github:mgoericke/javamark-agent-dashboard --port 4000 --no-open
+npx javamark-agent-dashboard --port 4000 --no-open
 ```
 
 | Option / variable | Default | Meaning |

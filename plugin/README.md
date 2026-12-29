@@ -15,7 +15,7 @@ moment a tool call starts instead of on the next transcript poll.
 Start the dashboard (Node.js 22.13 or newer):
 
 ```bash
-npx github:mgoericke/javamark-agent-dashboard
+npx javamark-agent-dashboard
 ```
 
 Then add the plugin in Claude Code:
