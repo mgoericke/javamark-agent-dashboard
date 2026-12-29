@@ -4,15 +4,20 @@ import { resolve, sep } from "node:path";
 import { checkProjectPath, createSbxBackend } from "./agent-sandbox/backend/sbx.ts";
 import { UserError, type Sandbox, type SandboxBackend } from "./agent-sandbox/backend/types.ts";
 import { checkName } from "./agent-sandbox/kits.ts";
+import { RecreateError, createSandboxEditor, type Recreation, type SandboxEditor } from "./sandbox-edit.ts";
 import { createSandboxAccess, type SandboxAccess } from "./sandbox-access.ts";
 import { checkAgent, createSandboxKits, readKits, type SandboxKits } from "./sandbox-kits.ts";
 
 /** Something sbx is doing (or failed to do) to one sandbox. */
 export interface SandboxOperation {
   name: string;
-  kind: "create" | "start" | "stop" | "remove";
+  kind: "create" | "start" | "stop" | "remove" | "recreate";
+  /** While new settings are tried out: the name of the sandbox for that. */
+  test?: string;
   /** Set when it failed. Stays until dismissed or until the next action on this sandbox. */
   error?: string;
+  /** Creates the sandbox in the terminal, if only the last step failed. */
+  command?: string;
 }
 
 export interface SandboxOverview {
@@ -42,7 +47,7 @@ export function createSandboxManager(backend: ManagedBackend) {
     name: string,
     kind: SandboxOperation["kind"],
     check: (sandbox: Sandbox | undefined) => void,
-    work: () => Promise<unknown>,
+    work: (op: SandboxOperation) => Promise<unknown>,
   ) {
     const previous = operations.get(name);
     if (previous && !previous.error) throw new UserError(`sbx is still working on "${name}"`, 409);
@@ -55,10 +60,12 @@ export function createSandboxManager(backend: ManagedBackend) {
       else operations.delete(name);
       throw e;
     }
-    void work().then(
+    void work(op).then(
       () => operations.delete(name),
       (e: unknown) => {
         op.error = e instanceof Error ? e.message : "sbx call failed";
+        delete op.test;
+        if (e instanceof RecreateError) op.command = e.command;
       },
     );
   }
@@ -69,11 +76,21 @@ export function createSandboxManager(backend: ManagedBackend) {
     };
   }
 
+  function checkStopped(name: string, action: string) {
+    return (sandbox: Sandbox | undefined) => {
+      existing(name)(sandbox);
+      if (sandbox!.status !== "stopped" && sandbox!.status !== "error") {
+        throw new UserError(`Stop "${name}" before you ${action} it`, 409);
+      }
+    };
+  }
+
   return {
     async overview(): Promise<SandboxOverview> {
       const ops = () => [...operations.values()];
       try {
-        const sandboxes = await backend.listSandboxes();
+        const tests = ops().map((o) => o.test);
+        const sandboxes = (await backend.listSandboxes()).filter((s) => !tests.includes(s.name));
         return { available: true, sandboxes, operations: ops() };
       } catch (e) {
         if (!(e instanceof UserError)) throw e;
@@ -103,14 +120,19 @@ export function createSandboxManager(backend: ManagedBackend) {
       begin(
         name,
         "remove",
-        (sandbox) => {
-          existing(name)(sandbox);
-          if (sandbox!.status !== "stopped" && sandbox!.status !== "error") {
-            throw new UserError(`Stop "${name}" before you remove it`, 409);
-          }
-        },
+        checkStopped(name, "remove"),
         () => backend.removeSandbox(name),
       ),
+    recreate: (name: string, { test, work }: Recreation) =>
+      begin(name, "recreate", checkStopped(name, "recreate"), (op) => {
+        op.test = test;
+        return work(() => delete op.test);
+      }),
+    /** Refuses a change while sbx works on the sandbox. */
+    checkIdle(name: string) {
+      const op = operations.get(name);
+      if (op && !op.error) throw new UserError(`sbx is still working on "${name}"`, 409);
+    },
 
     dismiss(name: string) {
       if (operations.get(name)?.error) operations.delete(name);
@@ -121,11 +143,11 @@ export function createSandboxManager(backend: ManagedBackend) {
 export type SandboxManager = ReturnType<typeof createSandboxManager>;
 
 // One instance per process: route modules can be loaded more than once.
-const shared = globalThis as typeof globalThis & { __sandboxes?: { manager: SandboxManager; access: SandboxAccess; kits: SandboxKits } };
+const shared = globalThis as typeof globalThis & { __sandboxes?: { manager: SandboxManager; editor: SandboxEditor; access: SandboxAccess; kits: SandboxKits } };
 export function sandboxServices() {
   if (!shared.__sandboxes) {
     const backend = createSbxBackend();
-    shared.__sandboxes = { manager: createSandboxManager(backend), access: createSandboxAccess(backend), kits: createSandboxKits(backend) };
+    shared.__sandboxes = { manager: createSandboxManager(backend), editor: createSandboxEditor(backend), access: createSandboxAccess(backend), kits: createSandboxKits(backend) };
   }
   return shared.__sandboxes;
 }

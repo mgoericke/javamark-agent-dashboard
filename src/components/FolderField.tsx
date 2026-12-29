@@ -64,6 +64,7 @@ function FolderPicker({ start, onPick }: { start: string; onPick: (path: string)
 /** A folder below the home directory, typed or picked. */
 export function FolderField({
   id,
+  label = "Project folder",
   hint,
   required,
   value,
@@ -72,6 +73,7 @@ export function FolderField({
   children,
 }: {
   id: string;
+  label?: string;
   hint: string;
   required?: boolean;
   value: string;
@@ -84,7 +86,7 @@ export function FolderField({
   const [browsing, setBrowsing] = useState(false);
   return (
     <div>
-      <label htmlFor={id}>Project folder</label>
+      <label htmlFor={id}>{label}</label>
       <small id={`${id}-hint`}>{hint}</small>
       <div className="sb-inline">
         <input

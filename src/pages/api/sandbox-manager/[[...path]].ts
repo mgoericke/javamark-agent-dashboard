@@ -21,7 +21,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     });
   }
 
-  const { manager, access, kits } = sandboxServices();
+  const { manager, editor, access, kits } = sandboxServices();
   const [resource = "", name = "", action = ""] = [req.query.path ?? []].flat();
   const body = req.body && typeof req.body === "object" ? req.body : {};
   const query = (key: string) => [req.query[key] ?? ""].flat()[0];
@@ -48,6 +48,30 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         return done();
       case "DELETE sandboxes/:name":
         await manager.remove(name);
+        return accepted();
+
+      case "GET sandboxes/:name/details":
+        return res.json(await editor.details(name));
+      case "GET sandboxes/:name/own":
+        return res.json(await editor.own(name));
+      case "POST sandboxes/:name/ports":
+        manager.checkIdle(name);
+        await editor.addPort(name, body);
+        return done();
+      case "DELETE sandboxes/:name/ports":
+        manager.checkIdle(name);
+        await editor.removePort(name, query("spec"));
+        return done();
+      case "POST sandboxes/:name/folders":
+        manager.checkIdle(name);
+        await editor.addFolder(name, body);
+        return done();
+      case "DELETE sandboxes/:name/folders":
+        manager.checkIdle(name);
+        await editor.removeFolder(name, query("target"));
+        return done();
+      case "POST sandboxes/:name/recreate":
+        await manager.recreate(name, await editor.prepareRecreate(name, body));
         return accepted();
 
       case "GET secrets":

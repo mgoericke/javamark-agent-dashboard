@@ -69,6 +69,11 @@ export function presetOf(id: string) {
     if (kit) kits.push({ source: kit[1]!, args: {} });
     else if (arg) kits.at(-1)!.args[arg[1]!] = arg[2]!;
   }
+  return { ...splitKits(kits), extra, fileOnly: [...extra.matchAll(/^([A-Za-z]+):/gm)].map((m) => m[1]!) };
+}
+
+/** Kits of the catalog as a selection, all others as lines. */
+export function splitKits(kits: KitRef[]) {
   const chosen: ChosenKits = {};
   const others: string[] = [];
   for (const kit of kits) {
@@ -76,7 +81,7 @@ export function presetOf(id: string) {
     if (known) chosen[known.id] = kit.args;
     else others.push([kit.source, ...Object.entries(kit.args).map(([k, v]) => `${k}=${v}`)].join(" "));
   }
-  return { chosen, others, extra, fileOnly: [...extra.matchAll(/^([A-Za-z]+):/gm)].map((m) => m[1]!) };
+  return { chosen, others };
 }
 
 /** False if sbx would refuse the kits of the catalog because of where they come from. */

@@ -12,10 +12,21 @@ const ways = [
 export type Way = (typeof ways)[number][0];
 
 /** The one place for new sandboxes: guided, or with a file. Both keep their input when you switch. */
-export function SandboxNew({ onDone, onSecrets, onKits }: { onDone: () => void; onSecrets: () => void; onKits: () => void }) {
+export function SandboxNew({
+  initialDir,
+  onDone,
+  onSecrets,
+  onKits,
+}: {
+  /** Opens the file of this folder. */
+  initialDir?: string;
+  onDone: () => void;
+  onSecrets: () => void;
+  onKits: () => void;
+}) {
   const [way, setWay] = useKept<Way>("way", "guided");
   /** A folder whose file the guided way found. */
-  const [dir, setDir] = useState<string>();
+  const [dir, setDir] = useState(initialDir);
   return (
     <>
       <PageHead title="New sandbox">

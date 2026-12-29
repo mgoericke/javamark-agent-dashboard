@@ -295,6 +295,10 @@ dashboard calls `sbx` for this only while the panel is open.
 - A new sandbox gets one project folder below your home directory, your global sbx secrets and, if you
   registered it, the filtered IntelliJ access `idea-safe`.
 - Only stopped sandboxes can be removed. The project folder stays, everything else in the sandbox is lost.
+- **Edit:** add or remove ports and folders of an existing sandbox. Ports are only reachable from your computer,
+  folders are read-only unless you allow changes. Agent, kits, CPUs and memory are fixed in sbx, so changing them
+  deletes the sandbox and creates it again. You see first what stays and what is lost. The new settings are tried
+  in a second sandbox before the old one is removed. These changes are not written to a project's `sbxenv.yaml`.
 - **Secrets:** add, replace or delete sbx secrets for all sandboxes or for one. The dashboard passes the value
   to `sbx` and never shows or stores it. Secrets named `mcp:…` belong to sbx and can't be changed here.
 - **Domains:** allow or block a domain. This always applies to **all** sandboxes. sbx can only remove a whole

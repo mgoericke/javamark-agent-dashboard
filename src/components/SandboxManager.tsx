@@ -12,8 +12,8 @@ import { api, message } from "./sandbox-api";
 import { AskRow, Command, PageHead, Pill, remember, remembered } from "./sandbox-ui";
 
 const agents = { "claude-code": "Claude Code", codex: "Codex", opencode: "OpenCode" };
-const working = { create: "Creating…", start: "Starting…", stop: "Stopping…", remove: "Removing…" };
-const failed = { create: "Could not create", start: "Could not start", stop: "Could not stop", remove: "Could not remove" };
+const working = { create: "Creating…", start: "Starting…", stop: "Stopping…", remove: "Removing…", recreate: "Recreating…" };
+const failed = { create: "Could not create", start: "Could not start", stop: "Could not stop", remove: "Could not remove", recreate: "Could not recreate" };
 const statuses = { running: "Running", stopped: "Stopped", starting: "Starting…", stopping: "Stopping…", error: "Error" };
 const tones = { running: "ok", stopped: undefined, starting: "warn", stopping: "warn", error: "bad" } as const;
 const date = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" });
@@ -54,6 +54,7 @@ function Row({
   act,
   onSessions,
   onAddSecret,
+  onEdit,
 }: {
   sandbox: Sandbox;
   operation?: SandboxOperation;
@@ -64,6 +65,7 @@ function Row({
   act: (path: string, method: string) => Promise<void>;
   onSessions: () => void;
   onAddSecret: () => void;
+  onEdit: () => void;
 }) {
   const [sending, setSending] = useState(false);
   const { name, status } = sandbox;
@@ -89,7 +91,7 @@ function Row({
           <span className="sb-tag">{other ?? agents[sandbox.agent]}</span>
         </td>
         <td data-label="Status">
-          <Pill tone={pending ? "warn" : tones[status]}>{pending ? working[operation.kind] : statuses[status]}</Pill>
+          <Pill tone={pending ? "warn" : tones[status]}>{!pending ? statuses[status] : operation.test ? "Testing settings…" : working[operation.kind]}</Pill>
         </td>
         <td data-label="Created" className="sb-muted">
           {sandbox.createdAt ? date.format(new Date(sandbox.createdAt)) : "–"}
@@ -111,6 +113,9 @@ function Row({
             onClick={() => setOpen(open === "guide" ? undefined : "guide")}
           >
             How to work with it
+          </button>
+          <button disabled={busy} aria-label={`Edit ${name}`} onClick={onEdit}>
+            Edit
           </button>
           <button
             className="sb-toggle"
@@ -184,11 +189,13 @@ export function SandboxOverviewPage({
   onSessions,
   onCreate,
   onAddSecret,
+  onEdit,
   onNetworkLog,
 }: {
   onSessions: () => void;
   onCreate: () => void;
   onAddSecret: (sandbox: string) => void;
+  onEdit: (sandbox: string) => void;
   onNetworkLog: () => void;
 }) {
   const [data, setData] = useState(() => remembered<SandboxOverview>("/sandboxes"));
@@ -249,7 +256,7 @@ export function SandboxOverviewPage({
   const operations = data?.operations ?? [];
   const sandboxes = data?.sandboxes ?? [];
   const creatingNow = operations.filter(
-    (o) => o.kind === "create" && !o.error && !sandboxes.some((s) => s.name === o.name),
+    (o) => (o.kind === "create" || o.kind === "recreate") && !o.error && !sandboxes.some((s) => s.name === o.name),
   );
   const ready = data?.available;
   return (
@@ -294,6 +301,12 @@ export function SandboxOverviewPage({
             <div role="alert" className="sb-note" data-tone="bad" key={o.name}>
               <span>
                 {failed[o.kind]} <strong>{o.name}</strong>: {o.error}
+                {o.command && (
+                  <>
+                    {" "}Try it again in your terminal:
+                    <Command label="Create the sandbox" command={o.command} />
+                  </>
+                )}
               </span>
               <button onClick={() => act(`/sandboxes/${encodeURIComponent(o.name)}/dismiss`, "POST")}>Dismiss</button>
             </div>
@@ -332,7 +345,7 @@ export function SandboxOverviewPage({
                     </th>
                     <td data-label="Agent" className="sb-muted">–</td>
                     <td data-label="Status">
-                      <Pill tone="warn">{working.create}</Pill>
+                      <Pill tone="warn">{working[o.kind]}</Pill>
                     </td>
                     <td data-label="Created" className="sb-muted">–</td>
                     <td className="sb-actions" />
@@ -349,6 +362,7 @@ export function SandboxOverviewPage({
                     act={act}
                     onSessions={onSessions}
                     onAddSecret={() => onAddSecret(sandbox.name)}
+                    onEdit={() => onEdit(sandbox.name)}
                   />
                 ))}
               </tbody>

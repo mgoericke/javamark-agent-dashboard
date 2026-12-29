@@ -78,7 +78,8 @@ export function sandboxMirror(names, invoke = run, auto = false) {
     errors.delete("sbx");
     if (auto) {
       for (const box of boxes) {
-        if (box?.agent === "claude" && box.status === "running") add(box.name);
+        // The dashboard tries new settings in a sandbox with this ending and removes it right away.
+        if (box?.agent === "claude" && box.status === "running" && !String(box.name).endsWith("-recreate-test")) add(box.name);
       }
     }
     for (const item of sources.values()) {
