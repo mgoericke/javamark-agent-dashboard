@@ -3,14 +3,17 @@ name: Release
 # After every push to main: if the version in package.json has no tag yet,
 # create tag vX.Y.Z and a GitHub release with notes generated from the merged PRs.
 # Bump "version" in package.json in a PR; merging it publishes the release.
+# The new version then goes to npm through trusted publishing (no token stored here),
+# once the package exists there. Setup and retries: docs/releasing.md.
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
+    # Run by hand: also retries the npm step for the current version.
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release
@@ -19,6 +22,11 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      created: ${{ steps.version.outputs.exists == 'false' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -47,3 +55,42 @@ jobs:
             --title "$TAG" \
             --generate-notes \
             --latest
+
+  npm:
+    needs: release
+    # Only for a new release, or when started by hand.
+    if: github.ref == 'refs/heads/main' && (needs.release.outputs.created == 'true' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # trusted publishing: npm checks this workflow's identity
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release.outputs.tag }} # npm gets exactly the tagged code
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24 # its npm is new enough for trusted publishing (>= 11.5.1)
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      - name: Publish to npm
+        run: |
+          name=$(node -p "require('./package.json').name")
+          version=$(node -p "require('./package.json').version")
+          status() { curl -sS -o /dev/null -w '%{http_code}' --retry 3 "https://registry.npmjs.org/$1"; }
+
+          package=$(status "$name")
+          if [ "$package" = 404 ]; then
+            echo "::notice::$name is not on npm yet, so $version was not published. First publish by hand: docs/releasing.md"
+            exit 0
+          elif [ "$package" != 200 ]; then
+            echo "::error::npm answered $package for $name."
+            exit 1
+          fi
+          if [ "$(status "$name/$version")" = 200 ]; then
+            echo "$name@$version is already on npm, nothing to publish."
+            exit 0
+          fi
+          npm publish --access public

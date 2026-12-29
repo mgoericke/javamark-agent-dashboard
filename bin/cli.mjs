@@ -2,7 +2,7 @@
 /**
  * javamark-agent-dashboard CLI
  *
- *   npx github:mgoericke/javamark-agent-dashboard [--port 3737] [--no-open]
+ *   npx javamark-agent-dashboard [--port 3737] [--no-open]
  *
  * Builds the dashboard on first run (if needed), starts it on 127.0.0.1 and opens
  * the browser. Live hook events are stored in ~/.javamark-agent-dashboard/.
@@ -115,6 +115,8 @@ function gitCommit() {
   } catch {
     // not installed by npx
   }
+  // Installed from npm: git would report whatever repository the install folder sits in.
+  if (!existsSync(path.join(root, ".git"))) return undefined;
   const r = spawnSync("git", ["rev-parse", "--short", "HEAD"], { cwd: root, encoding: "utf8" });
   return r.status === 0 ? r.stdout.trim() : undefined;
 }
