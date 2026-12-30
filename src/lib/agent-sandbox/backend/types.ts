@@ -1,6 +1,8 @@
-// Copied from javamark-agent-sandbox (web-ui/src/backend/types.ts, commit 9f132cf), Copyright 2026 Mark Göricke.
+// Copied from javamark-agent-sandbox (web-ui/src/backend/types.ts, commit 0df5db5a7bef), Copyright 2026 Mark Göricke.
 // Licensed under the Apache License 2.0, see LICENSE and NOTICE.md in src/lib/agent-sandbox.
 // Only this header was added.
+
+import type { SbxSecurityStatus } from "./sbx-security.ts";
 
 /**
  * The UI talks only to this interface. Concrete runtimes (sbx, agentbox, mock)
@@ -170,6 +172,7 @@ export interface BackendInfo {
   label: string;
   available: boolean;
   version?: string;
+  security?: SbxSecurityStatus;
   note?: string;
 }
 

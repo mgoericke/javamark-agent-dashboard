@@ -259,6 +259,9 @@ export function SandboxOverviewPage({
     (o) => (o.kind === "create" || o.kind === "recreate") && !o.error && !sandboxes.some((s) => s.name === o.name),
   );
   const ready = data?.available;
+  // Quiet when nothing matches. Without a usable sbx, the note above already says why.
+  const security = error ? undefined : data?.security;
+  const affected = security?.status === "affected";
   return (
     <>
       <PageHead
@@ -294,6 +297,39 @@ export function SandboxOverviewPage({
         <p role="alert" className="sb-note" data-tone="bad">
           Docker Sandboxes unavailable: {data.note} The dashboard retries automatically.
         </p>
+      )}
+      {security && (affected || (security.status === "unknown" && ready)) && (
+        <div className="sb-note" data-tone={affected ? "bad" : "warn"}>
+          <div>
+            {affected ? (
+              <>
+                <strong>sbx {security.version} has known vulnerabilities.</strong> Upgrade to {security.upgradeTo} or later.
+              </>
+            ) : (
+              "Could not check this sbx version for known vulnerabilities."
+            )}{" "}
+            <a href="https://docs.docker.com/security/security-announcements/" target="_blank" rel="noopener noreferrer">
+              Docker security announcements
+            </a>
+            {affected && (
+              <details className="sb-cves">
+                <summary>
+                  Show {security.advisories.length} {security.advisories.length === 1 ? "CVE" : "CVEs"} (list reviewed {security.reviewed})
+                </summary>
+                <ul>
+                  {security.advisories.map((a) => (
+                    <li key={a.id}>
+                      <a href={`https://www.cve.org/CVERecord?id=${encodeURIComponent(a.id)}`} target="_blank" rel="noopener noreferrer">
+                        {a.id}
+                      </a>
+                      : {a.title}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </div>
+        </div>
       )}
       {operations.map(
         (o) =>

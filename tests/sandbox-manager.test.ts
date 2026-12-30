@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterAll, expect, it, vi } from "vitest";
 import { UserError, type CreateSandboxInput, type Sandbox } from "../src/lib/agent-sandbox/backend/types";
 import { createSandboxManager, listFolders } from "../src/lib/sandbox-manager";
+import { assessSbxSecurity } from "../src/lib/agent-sandbox/backend/sbx-security";
 import { fromDashboard } from "../src/lib/sandbox-manager-request";
 
 const project = mkdtempSync(join(homedir(), ".dashboard-manager-test-"));
@@ -110,4 +111,13 @@ it("accepts only same-origin requests from the dashboard page", () => {
     { origin: undefined },
     { origin: "http://localhost:3737" },
   ]) expect(fromDashboard("POST", { ...ok, ...bad }, 3737)).toBe(false);
+});
+
+it("exposes security advisory status independently of listing sandboxes", async () => {
+  const { backend } = setup();
+  const securityStatus = vi.fn(async () => assessSbxSecurity("v0.54.0", "linux"));
+  const manager = createSandboxManager({ ...backend, securityStatus });
+  expect(await manager.overview()).toMatchObject({ available: true, security: { status: "affected", version: "0.54.0" } });
+  backend.listSandboxes.mockRejectedValue(new UserError("daemon unavailable", 503));
+  expect(await manager.overview()).toMatchObject({ available: false, security: { status: "affected" } });
 });

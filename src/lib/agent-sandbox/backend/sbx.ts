@@ -1,4 +1,4 @@
-// Copied from javamark-agent-sandbox (web-ui/src/backend/sbx.ts, commit 9f132cf), Copyright 2026 Mark Göricke.
+// Copied from javamark-agent-sandbox (web-ui/src/backend/sbx.ts, commit 0df5db5a7bef), Copyright 2026 Mark Göricke.
 // Licensed under the Apache License 2.0, see LICENSE and NOTICE.md in src/lib/agent-sandbox.
 // Only this header was added.
 
@@ -30,6 +30,7 @@ import {
   type SecretInfo,
 } from "./types.ts";
 import { findSbx, sbxMissingHint } from "./sbx-bin.ts";
+import { assessSbxSecurity, type SbxSecurityStatus } from "./sbx-security.ts";
 
 /**
  * Docker Sandboxes (sbx) behind the SandboxBackend interface.
@@ -122,19 +123,36 @@ export class SbxBackend implements SandboxBackend {
 
   // ---------------------------------------------------------------- info
 
+  private securityCache?: { at: number; result: Promise<{ security: SbxSecurityStatus; note?: string }> };
+
+  private versionProbe(): Promise<{ security: SbxSecurityStatus; note?: string }> {
+    if (this.securityCache && Date.now() - this.securityCache.at < 30_000) return this.securityCache.result;
+    const result = this.run(["version"], { timeoutMs: 5000 }).then(
+      (output) => ({ security: assessSbxSecurity(output) }),
+      (err: Error) => {
+        this.securityCache = undefined; // Ask again next time: sbx may be back.
+        return { security: assessSbxSecurity(""), note: err.message };
+      },
+    );
+    this.securityCache = { at: Date.now(), result };
+    return result;
+  }
+
+  /** Reuse one version probe across overview polls; no network or other sbx calls. */
+  async securityStatus(): Promise<SbxSecurityStatus> {
+    return (await this.versionProbe()).security;
+  }
+
   async info(): Promise<BackendInfo> {
     const base = { id: "sbx", label: "Docker sbx" };
-    let version: string | undefined;
-    try {
-      version = (await this.run(["version"])).match(/v\d+\.\d+\.\d+/)?.[0];
-    } catch (err) {
-      return { ...base, available: false, note: (err as Error).message };
-    }
+    const { security, note } = await this.versionProbe();
+    if (note !== undefined) return { ...base, available: false, note, security };
+    const version = security.version;
     try {
       await this.json(["ls"]);
-      return { ...base, available: true, version };
+      return { ...base, available: true, version, security };
     } catch (err) {
-      return { ...base, available: false, version, note: (err as Error).message };
+      return { ...base, available: false, version, security, note: (err as Error).message };
     }
   }
 
@@ -473,7 +491,7 @@ function pluginPolicy(): McpToolGroup[] {
   ];
 }
 
-export const createSbxBackend = (): SandboxBackend => new SbxBackend();
+export const createSbxBackend = (): SbxBackend => new SbxBackend();
 
 // ------------------------------------------------------------------ helpers
 

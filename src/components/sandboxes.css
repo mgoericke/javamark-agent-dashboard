@@ -71,6 +71,11 @@
 
   .sb-note { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 12px 16px; font-size: 13.5px; background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent); border-radius: 10px; }
   .sb-note[data-tone=bad] { color: var(--bad); background: var(--bad-soft); border-color: color-mix(in srgb, var(--bad) 35%, transparent); }
+  .sb-note[data-tone=warn] { color: var(--warn); background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 35%, transparent); }
+  .sb-note[data-tone] a { color: inherit; text-decoration: underline; }
+  .sb-cves { margin-top: 6px; }
+  .sb-cves summary { cursor: pointer; }
+  .sb-cves ul { margin-top: 6px; line-height: 1.7; }
   .sb-empty { padding: 36px 20px; text-align: center; color: var(--ink-3); }
 
   table { width: 100%; border-collapse: collapse; }
