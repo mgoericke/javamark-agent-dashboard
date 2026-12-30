@@ -259,6 +259,7 @@ export function SandboxOverviewPage({
     (o) => (o.kind === "create" || o.kind === "recreate") && !o.error && !sandboxes.some((s) => s.name === o.name),
   );
   const ready = data?.available;
+  const security = error ? undefined : data?.security;
   return (
     <>
       <PageHead
@@ -294,6 +295,22 @@ export function SandboxOverviewPage({
         <p role="alert" className="sb-note" data-tone="bad">
           Docker Sandboxes unavailable: {data.note} The dashboard retries automatically.
         </p>
+      )}
+      {security && (
+        <div className="sb-note" data-tone={security.status === "affected" ? "bad" : security.status === "unknown" ? "warn" : undefined}>
+          <div>
+            <strong>sbx security{security.version ? ` · ${security.version}` : ""}: </strong>
+            {security.status === "affected" ? "Known vulnerabilities" : security.status === "unknown" ? "Version could not be assessed" : "No known advisory match"}
+            {" "}(catalog reviewed {security.reviewed}).{" "}
+            <a href="https://docs.docker.com/security/security-announcements/" target="_blank" rel="noopener noreferrer">Docker security announcements</a>
+            {security.advisories.map((a) => (
+              <div key={a.id}>
+                <a href={`https://www.cve.org/CVERecord?id=${encodeURIComponent(a.id)}`} target="_blank" rel="noopener noreferrer">{a.id}</a>
+                : {a.title}. Upgrade to {a.fixed} or later.
+              </div>
+            ))}
+          </div>
+        </div>
       )}
       {operations.map(
         (o) =>

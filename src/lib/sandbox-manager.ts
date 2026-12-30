@@ -1,8 +1,9 @@
 import { readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { resolve, sep } from "node:path";
-import { checkProjectPath, createSbxBackend } from "./agent-sandbox/backend/sbx.ts";
+import { checkProjectPath, createSbxBackend, type SbxBackend } from "./agent-sandbox/backend/sbx.ts";
 import { UserError, type Sandbox, type SandboxBackend } from "./agent-sandbox/backend/types.ts";
+import type { SbxSecurityStatus } from "./agent-sandbox/backend/sbx-security.ts";
 import { checkName } from "./agent-sandbox/kits.ts";
 import { RecreateError, createSandboxEditor, type Recreation, type SandboxEditor } from "./sandbox-edit.ts";
 import { createSandboxAccess, type SandboxAccess } from "./sandbox-access.ts";
@@ -24,6 +25,7 @@ export interface SandboxOverview {
   available: boolean;
   /** Why sbx can't be used. */
   note?: string;
+  security?: SbxSecurityStatus;
   sandboxes: Sandbox[];
   operations: SandboxOperation[];
 }
@@ -31,7 +33,7 @@ export interface SandboxOverview {
 export type ManagedBackend = Pick<
   SandboxBackend,
   "listSandboxes" | "createSandbox" | "startSandbox" | "stopSandbox" | "removeSandbox"
->;
+> & Partial<Pick<SbxBackend, "securityStatus">>;
 
 const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
@@ -88,13 +90,14 @@ export function createSandboxManager(backend: ManagedBackend) {
   return {
     async overview(): Promise<SandboxOverview> {
       const ops = () => [...operations.values()];
+      const security = backend.securityStatus?.();
       try {
         const tests = ops().map((o) => o.test);
         const sandboxes = (await backend.listSandboxes()).filter((s) => !tests.includes(s.name));
-        return { available: true, sandboxes, operations: ops() };
+        return { available: true, sandboxes, operations: ops(), security: await security };
       } catch (e) {
         if (!(e instanceof UserError)) throw e;
-        return { available: false, note: e.message, sandboxes: [], operations: ops() };
+        return { available: false, note: e.message, sandboxes: [], operations: ops(), security: await security };
       }
     },
 
