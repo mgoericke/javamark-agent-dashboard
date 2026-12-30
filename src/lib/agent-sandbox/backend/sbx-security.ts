@@ -1,4 +1,4 @@
-// Copied from javamark-agent-sandbox (web-ui/src/backend/sbx-security.ts, commit 5f8e930c2445), Copyright 2026 Mark Göricke.
+// Copied from javamark-agent-sandbox (web-ui/src/backend/sbx-security.ts, commit 0df5db5a7bef), Copyright 2026 Mark Göricke.
 // Licensed under the Apache License 2.0, see LICENSE and NOTICE.md in src/lib/agent-sandbox.
 // Only this header was added.
 
@@ -17,6 +17,8 @@ export interface SbxSecurityStatus {
   version?: string;
   reviewed: string;
   advisories: SbxAdvisory[];
+  /** First version without a catalog match. Set only when the installed one is affected. */
+  upgradeTo?: string;
 }
 
 /** Only stable versions are evaluated. Never truncate a prerelease to a stable version. */
@@ -42,9 +44,16 @@ export function assessSbxSecurity(output: string, platform: string = process.pla
   const installed = version && parts(version);
   if (!installed) return { ...base, status: "unknown" };
   const knownPlatform = ["darwin", "linux", "win32"].includes(platform);
-  const advisories = catalog.advisories.filter((a) =>
+  const matches = (v: number[]) => catalog.advisories.filter((a) =>
     (!a.platforms.length || !knownPlatform || a.platforms.includes(platform)) &&
-    compare(installed, parts(a.introduced)!) >= 0 && compare(installed, parts(a.fixed)!) < 0,
+    compare(v, parts(a.introduced)!) >= 0 && compare(v, parts(a.fixed)!) < 0,
   );
-  return { ...base, advisories, status: advisories.length ? "affected" : knownPlatform ? "no-known-match" : "unknown" };
+  const advisories = matches(installed);
+  // The fix for one advisory can lie in the range of the next, so go on until nothing matches.
+  let target = installed;
+  for (let left = advisories; left.length; left = matches(target)) {
+    target = left.map((a) => parts(a.fixed)!).reduce((a, b) => (compare(a, b) > 0 ? a : b));
+  }
+  if (advisories.length) return { ...base, advisories, status: "affected", upgradeTo: target.join(".") };
+  return { ...base, status: knownPlatform ? "no-known-match" : "unknown" };
 }

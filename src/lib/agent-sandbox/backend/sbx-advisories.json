@@ -2,10 +2,31 @@
   "reviewed": "2026-12-30",
   "advisories": [
     {
-      "id": "CVE-2026-136998",
-      "title": "Credential disclosure through unapproved kit destinations",
-      "introduced": "0.43.0",
-      "fixed": "0.55.0",
+      "id": "CVE-2026-12039",
+      "title": "Network allowlist bypass through DNS lookups",
+      "introduced": "0.13.0",
+      "fixed": "0.33.0",
+      "platforms": ["darwin", "linux", "win32"]
+    },
+    {
+      "id": "CVE-2026-12539",
+      "title": "ICMP traffic allowed again after a daemon restart",
+      "introduced": "0.14.0",
+      "fixed": "0.33.0",
+      "platforms": ["darwin", "linux", "win32"]
+    },
+    {
+      "id": "CVE-2026-17106",
+      "title": "Files written outside the target folder when unpacking tar archives",
+      "introduced": "0.0.0",
+      "fixed": "0.38.0",
+      "platforms": ["darwin", "linux", "win32"]
+    },
+    {
+      "id": "CVE-2026-18171",
+      "title": "Read-only host mounts writable from inside the sandbox",
+      "introduced": "0.35.0",
+      "fixed": "0.38.1",
       "platforms": ["darwin", "linux", "win32"]
     },
     {
@@ -21,6 +42,76 @@
       "introduced": "0.37.0",
       "fixed": "0.42.0",
       "platforms": []
+    },
+    {
+      "id": "CVE-2026-101998",
+      "title": "Stored credentials exposed when response masking fails",
+      "introduced": "0.21.0",
+      "fixed": "0.47.0",
+      "platforms": ["darwin", "linux", "win32"]
+    },
+    {
+      "id": "CVE-2026-103916",
+      "title": "sbx cp follows symlinks outside the shared workspace",
+      "introduced": "0.28.0",
+      "fixed": "0.51.0",
+      "platforms": ["darwin", "linux", "win32"]
+    },
+    {
+      "id": "CVE-2026-105452",
+      "title": "Unrecognized client credentials forwarded to managed hosts",
+      "introduced": "0.21.0",
+      "fixed": "0.43.0",
+      "platforms": ["darwin", "linux", "win32"]
+    },
+    {
+      "id": "CVE-2026-105570",
+      "title": "OAuth response masking bypassed by the spelling of the token host",
+      "introduced": "0.21.0",
+      "fixed": "0.47.0",
+      "platforms": ["darwin", "linux", "win32"]
+    },
+    {
+      "id": "CVE-2026-121614",
+      "title": "Host-side Git runs programs set in the repository's Git configuration",
+      "introduced": "0.31.0",
+      "fixed": "0.50.0",
+      "platforms": ["darwin", "linux", "win32"]
+    },
+    {
+      "id": "CVE-2026-126139",
+      "title": "Restored mounts follow replaced folders outside the shared directory",
+      "introduced": "0.35.0",
+      "fixed": "0.54.0",
+      "platforms": ["linux"]
+    },
+    {
+      "id": "CVE-2026-126329",
+      "title": "Privilege escalation through untrusted state directories",
+      "introduced": "0.7.0",
+      "fixed": "0.53.0",
+      "platforms": ["darwin", "linux"]
+    },
+    {
+      "id": "CVE-2026-126330",
+      "title": "Removed port mappings published again after a restart",
+      "introduced": "0.34.0",
+      "fixed": "0.53.0",
+      "platforms": []
+    },
+    {
+      "id": "CVE-2026-136998",
+      "title": "Credential disclosure through unapproved kit destinations",
+      "introduced": "0.43.0",
+      "fixed": "0.55.0",
+      "platforms": ["darwin", "linux", "win32"]
+    },
+    {
+      "id": "CVE-2026-138001",
+      "title": "Custom secrets disclosed through reflected request headers",
+      "introduced": "0.27.0",
+      "fixed": "0.55.0",
+      "platforms": ["darwin", "linux", "win32"]
     }
   ]
 }

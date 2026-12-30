@@ -1,4 +1,4 @@
-// Copied from javamark-agent-sandbox (web-ui/src/backend/sbx.ts, commit 5f8e930c2445), Copyright 2026 Mark Göricke.
+// Copied from javamark-agent-sandbox (web-ui/src/backend/sbx.ts, commit 0df5db5a7bef), Copyright 2026 Mark Göricke.
 // Licensed under the Apache License 2.0, see LICENSE and NOTICE.md in src/lib/agent-sandbox.
 // Only this header was added.
 
@@ -129,7 +129,10 @@ export class SbxBackend implements SandboxBackend {
     if (this.securityCache && Date.now() - this.securityCache.at < 30_000) return this.securityCache.result;
     const result = this.run(["version"], { timeoutMs: 5000 }).then(
       (output) => ({ security: assessSbxSecurity(output) }),
-      (err: Error) => ({ security: assessSbxSecurity(""), note: err.message }),
+      (err: Error) => {
+        this.securityCache = undefined; // Ask again next time: sbx may be back.
+        return { security: assessSbxSecurity(""), note: err.message };
+      },
     );
     this.securityCache = { at: Date.now(), result };
     return result;
